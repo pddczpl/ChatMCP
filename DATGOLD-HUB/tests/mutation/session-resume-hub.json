@@ -1,0 +1,106 @@
+{
+  "suite": "verify-session-resume-hub.mjs",
+  "description": "What the suite of a real Hub killed and started again (P9 ac-19) must notice: the cut turn kept, a running call not made unverified, a task of the dead Hub not settled, its run marker left, a hook budget that looks carried over, the hook count not journaled with its feedback, a replayed output shortened, the instance lock of a dead Hub not taken over.",
+  "mutations": [
+    {
+      "name": "R1",
+      "what": "the loader keeps the interrupted turn: the command that was running comes back as a call in the replayed history",
+      "patches": [
+        {
+          "file": "lib/history-journal.mjs",
+          "old": "const { kept, cut } = cutIncompleteTail(run.entries);",
+          "new": "const { kept, cut } = { kept: run.entries, cut: [] };"
+        }
+      ]
+    },
+    {
+      "name": "R2",
+      "what": "the call that was running when the Hub died is not moved to the unverified operations",
+      "patches": [
+        {
+          "file": "lib/agent.mjs",
+          "old": "if (existing?.pendingCall) {",
+          "new": "if (false && existing?.pendingCall) {"
+        }
+      ]
+    },
+    {
+      "name": "R3",
+      "what": "a task the dead Hub was running is loaded as it was saved (running), not paused and interrupted",
+      "patches": [
+        {
+          "file": "lib/agent.mjs",
+          "old": "const interrupted = task.status === 'running';",
+          "new": "const interrupted = false;"
+        }
+      ]
+    },
+    {
+      "name": "R4",
+      "what": "the run marker (running.json) of a task that no longer runs is left on disk",
+      "patches": [
+        {
+          "file": "lib/agent.mjs",
+          "old": "else await fs.unlink(path.join(dir, 'running.json'))",
+          "new": "else await Promise.resolve(path.join(dir, 'running.json'))"
+        }
+      ]
+    },
+    {
+      "name": "R5",
+      "what": "the Stop hook is told the agent is already going on because of a hook, as if a budget were carried over",
+      "patches": [
+        {
+          "file": "lib/lifecycle-hooks.mjs",
+          "old": "stop_hook_active: run.used > 0,",
+          "new": "stop_hook_active: run.used >= 0,"
+        }
+      ]
+    },
+    {
+      "name": "R6",
+      "what": "a history record never carries the counters, so the block a hook used is not journaled with its feedback",
+      "patches": [
+        {
+          "file": "lib/agent.mjs",
+          "old": "counters: changed ? counters : null",
+          "new": "counters: null"
+        }
+      ]
+    },
+    {
+      "name": "R7",
+      "what": "a replayed output is capped at 4 MiB",
+      "patches": [
+        {
+          "file": "lib/agent.mjs",
+          "old": "this.#modelOutput(result, { optimize: false, taskId: task.id, toolName }).output",
+          "new": "this.#modelOutput(result, { optimize: false, taskId: task.id, toolName }).output.slice(0, 4 * 1024 * 1024)"
+        }
+      ]
+    },
+    {
+      "name": "R8",
+      "what": "the instance lock of a Hub whose process is gone is not taken over: the second Hub cannot start on the state folder",
+      "patches": [
+        {
+          "file": "lib/instance-lock.mjs",
+          "old": "if (e.code === 'ESRCH') alive = false;",
+          "new": "if (e.code === 'ESRCH-mutated') alive = false;"
+        }
+      ]
+    },
+    {
+      "name": "R9",
+      "what": "an output is replayed through the token optimiser",
+      "equivalent": "for the outputs this suite replays: the token optimiser rewrites only the outputs of the tools compactText names (run_command, git_diff, search_files ...; lib/token-optimization.mjs), and the replayed calls here are spawn_agent, an MCP tool and read_file, which it left whole in the killed run as well (the suite checks that run 1 got the 5 MiB whole). The optimiser on replay is pinned by tests/verify-session-resume.mjs",
+      "patches": [
+        {
+          "file": "lib/agent.mjs",
+          "old": "this.#modelOutput(result, { optimize: false, taskId: task.id, toolName }).output",
+          "new": "this.#modelOutput(result, { optimize: true, taskId: task.id, toolName }).output"
+        }
+      ]
+    }
+  ]
+}

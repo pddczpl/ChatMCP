@@ -14,6 +14,9 @@
       "45248300952/hub-test-summary-windows-latest-node24-shard2/summary.json"
     ]
   },
+  "addedByHand": {
+    "verify-session-resume-hub.mjs": "5.0 s: the median of 20 runs in a row on a Windows 11 workstation, Node 24 (P9 ac-19, 2026-12-08), not a CI summary; the next refresh with scripts/ci-shard-weights.mjs replaces it"
+  },
   "seconds": {
     "verify-acp-events.mjs": 0.2,
     "verify-acp-load.mjs": 1.2,
@@ -206,6 +209,7 @@
     "verify-sealed-publication.mjs": 0.2,
     "verify-search-rg.mjs": 7.9,
     "verify-send-cycle.mjs": 0.1,
+    "verify-session-resume-hub.mjs": 5.0,
     "verify-session-resume.mjs": 65.5,
     "verify-shell-guards.mjs": 2.4,
     "verify-shell-runner.mjs": 30.4,
