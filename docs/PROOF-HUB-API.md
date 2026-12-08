@@ -3,7 +3,7 @@
 At the end of a run that the done-gate judged ([PROOF-GATE.md](PROOF-GATE.md)) the Hub builds the **proof pack** of the conversation
 ([PROOF-CLI.md](PROOF-CLI.md), "The pack file"; the statement in it: [spec/agent-change-v0.1.md](spec/agent-change-v0.1.md)), keeps the latest one
 per task under its own data folder and answers it over HTTP. The owner can trust an acceptance file over HTTP too. The page that uses all of
-it, the Proof tab, is pod-34 and is not built: **nothing in the app shows any of this yet.**
+it is the **Proof tab** of the work panel (pod-34, [below](#the-proof-tab)).
 
 | File (`DATGOLD-HUB/`) | What |
 |---|---|
@@ -11,6 +11,8 @@ it, the Proof tab, is pod-34 and is not built: **nothing in the app shows any of
 | `lib/proof/hub-pack.mjs` | `HubPacks` (when, the reasons, the build behind a run), `PackStore` (the files), what a task says of its pack |
 | `lib/proof/http-api.mjs` | `ProofHttpApi`: the routes |
 | `lib/proof/accept-receipt.mjs` | the ledger behind an owner's acceptance of an objective |
+| `ui/src/lib/proof-view.ts` | what the Proof tab shows of a pack and of the acceptance file (pure) |
+| `ui/src/components/inspector/ProofTab.tsx`, `AcceptanceTrust.tsx` | the Proof tab, and the acceptance file with the trust dialog |
 
 `AgentRunner` (`lib/agent.mjs`) calls `HubPacks` at the end of a run; `DoneGate.packInputs()` (`lib/proof/gate.mjs`) says what the run was held to.
 
@@ -135,6 +137,7 @@ Behind the bearer, the Host and the Origin check like every route ([HUB-AUTH.md]
 | `lang` | `vi`, `en` (the report's language) | `vi` |
 | `from`, `limit` | a page of the receipts, json only: the index of the first (a whole number, at most nine digits) and how many (1 to 200) | 0 and 50 |
 | `run` | the run whose pack is asked for (the last one, or the `earlier` one) | the last |
+| `tree` | `current`, json only: compare the files on disk now with the pack's final tree ([below](#is-it-still-the-tree-on-disk-treecurrent)) | not compared |
 
 Any other key, a key given twice, another value: **400** `bad_query` (with `key`). An unknown task: **404** `task_not_found`. No pack: **404** `no_pack`
 with `reason`, `run` and `earlierRun`. An earlier run's pack is never answered as the last one's.
@@ -143,11 +146,12 @@ with `reason`, `run` and `earlierRun`. An earlier run's pack is never answered a
 Otherwise: **409** `pack_not_verified` with `problem`, in every format, and nothing of the file is shown. (The statement of the last pack that was checked
 is kept for 60 s for its next pages, by the sha256 of the file's bytes: an edited file is checked again.)
 
-**json**: `{format: "chatmcp.hub-proof/1", taskId, run, at, digest, proof, statement, receipts, files, masked}`.
+**json**: `{format: "chatmcp.hub-proof/1", taskId, run, at, digest, proof, statement, receipts, files, current, masked}`.
 
 - `statement` is the in-toto statement **without** `predicate.receipts`; `receipts` is `{total, omitted, from, limit, next, items}` (`next`: the next `from`, or null;
   `omitted`: receipts the pack itself leaves out). With all pages put back as `predicate.receipts` it is the statement `digest` is taken of.
 - `files` is the name, size and sha256 of the pack's files, not their bytes.
+- `current` is null unless the query has `tree=current`.
 - `masked` is true when a registered secret was taken out of a text of the answer (one the builder did not know): the texts then differ from the pack's,
   so the digest cannot be computed from this answer. In a text of exactly 40 or 64 hex digits (an id, a digest) only secrets of 16 characters and more are taken out: a short
   one occurs there by chance.
@@ -156,6 +160,27 @@ is kept for 60 s for its next pages, by the sha256 of the file's bytes: an edite
 text they take from the pack. Both are downloads (`Content-Disposition: attachment`), `nosniff`, `no-store`, `no-referrer`, with `Cross-Origin-Resource-Policy: same-origin` and a
 `Content-Security-Policy` that begins with the directive that has the name and the meaning of the iframe attribute `sandbox`, followed by the page's own policy: a
 text of a pack is data of an agent's, served from the Hub's own origin.
+
+### Is it still the tree on disk: `tree=current`
+
+A pack is evidence about one tree, the one its run ended on (the subject `workspace-tree-after`). With `tree=current` the json answer also says whether the files are
+still that tree: `current` is `{state, reason, tree, at}`. The Hub takes a **full** snapshot of the open project (no cache; `ProofService.currentTree()`), which is
+recorded nowhere (no ledger line, no baseline), and compares it by algorithm, object format and id. `tree` is the ids taken now (`treeAlgorithm`, `objectFormat`,
+`tree`), `at` when.
+
+| `state` | `reason` | When |
+|---|---|---|
+| `same` | null | the files are the pack's final tree |
+| `changed` | null | another tree: the evidence is about files that are not there any more |
+| `unknown` | `workspace_missing` | no project is open |
+| `unknown` | `other_workspace` | the pack's ledger was written for another folder than the open one (compared resolved, on Windows in one case), or names none |
+| `unknown` | `run_in_progress` | a run records its calls in that folder now: its files are moving |
+| `unknown` | `proof_unavailable` | the proof service records nothing there (the Hub's data folder is inside the workspace) |
+| `unknown` | `snapshot_failed` | the snapshot failed, was cut at its limits or has no id |
+| `unknown` | `not_comparable` | the tree now is of another algorithm or object format (a folder that stopped being a Git repository); `tree` says which |
+
+Only the open project is looked at, and only when the page asks: the snapshot costs what the snapshot at the start of a run costs. A report (`md`, `html`) is the
+pack's alone and takes no `tree` (**400** `bad_query`). The page that asks is the Proof tab ("compare again"); nothing polls it.
 
 ## The acceptance file: `GET /api/proof/acceptance`
 
@@ -203,6 +228,34 @@ other call and left the tree as it found it; an edit as such a call whose tree a
 record with that tree. The receipt does not name its call, so one such call on the tree is enough: the ledger shows that the work happened on
 this tree, not that this very call was it. The Hub's own matching of checks (the owner's option) happens while the run goes on and is not asked again.
 
+## The Proof tab
+
+The work panel's **Proof** tab (`Bằng chứng`) shows the selected conversation's pack and the open project's acceptance file; it shows what the Hub answers and
+nothing it guesses.
+
+- **Which pack.** The last run's when its summary is `ready`, else the `earlier` one (said as earlier), else none and the reason in words (a reason the page does not
+  know is shown as its code). Nothing is asked for while a pack is being built, and a task with no summary asks for nothing.
+- **The head.** The verdict is worked out from the pack's criteria by the rule of the reports (`verdictOf`, [PROOF-RENDER.md](PROOF-RENDER.md)), with the run, the time,
+  twelve digits of the digest and the coverage. A status or a verdict the page does not know is shown as unknown, never as a pass.
+- **Stale.** The tab asks with `tree=current` when it opens a pack and when the owner presses "compare again". When the files `changed`, a criterion the pack calls
+  `evidenced` or `owner_accepted` is shown `stale` (with what the pack said beside it) and a passing verdict is shown as `not_evidenced`; `failed` and
+  `checks_modified` stay. The banner names both trees by twelve digits; `unknown` says why in words.
+- **Tamper flags.** Modified checks (with the findings), check changes nobody looked at, an acceptance file edited during the task or not trusted, every lockfile
+  that changed, a ledger that does not verify, uncertain events (those the pack left out counted too).
+- **Criteria and receipts.** Each criterion with its checks (`passes`/`repeat` on the final tree) and its reasons. Its text comes from the acceptance file on disk
+  only when that file's sha256 is the pack's `acceptance.baselineSha256`; otherwise only the id is shown. The receipts are a timeline in the ledger's order, 50 at a
+  time: the outcome against the exit its check expects (a time-out, a stop or a signal is never a pass), whether the run started and ended on the final tree (the
+  strict pass rule of the spec), and the tree by twelve digits. Every text of a pack is drawn as text, with hidden and bidirectional characters shown as marks.
+- **Exports.** JSON: every page of the receipts is fetched (200 at a time), put back as `predicate.receipts`, written as canonical JSON (RFC 8785) and saved only when
+  its sha256 is the pack's digest; when the answer was `masked` it is saved with a notice that the digest cannot match. Markdown and HTML, in Vietnamese or English:
+  the Hub's reports, saved as files. A report is never put into the page. "Copy for a pull request" copies the Markdown report in the page's language.
+- **The acceptance file.** Its state, the first twelve digits of its sha256 and whether it is trusted. "Review and trust" opens a dialog that lists every criterion
+  with its commands (folder, time-out, expected exit, repeats), the manual parts, the protected paths and the setup commands, says what was masked, and shows the
+  whole sha256; the confirm button sends exactly that sha256. A `409 acceptance_changed` reads the file again and shows the new version in the dialog; nothing is
+  trusted then. Revoking is a confirmation that names the version. The tab never trusts anything by itself.
+- **Not covered here.** The Plan tab keeps the Studio's own verification runs (`Bằng chứng thực thi`), which are not in packs; when the conversation has a pack it
+  points to this tab. The objective panel of the goal-plan keeps its accept action: an objective of a plan is not a criterion of the acceptance file.
+
 ## Limits
 
 - **Tamper-evident, not tamper-proof.** An agent with an approved shell runs as the same user and can rewrite the ledger, the task file and the pack together.
@@ -216,12 +269,15 @@ this tree, not that this very call was it. The Hub's own matching of checks (the
   folder, for a baseline older than 14 days, could meet it; the gate then says the report is missing.
 - The pack of a task whose folder somebody removed by hand stays in `packs/` until it is removed by hand too.
 - A pack is of the workspace of the Hub's task. What an MCP client or the Companion did is in no pack.
-- A criterion the owner must look at (`manual`) stays `unverified`: no owner acceptance of a criterion of the file is recorded yet (pod-34).
+- A criterion the owner must look at (`manual`) stays `unverified`: no owner acceptance of a criterion of the file is recorded yet; the Proof tab shows it and
+  records none.
+- `tree=current` compares the open project only: a second chat's worktree shows `other_workspace`.
 - The answer about the acceptance file is of the open project. A second chat's worktree can hold another version; it is held to its own file.
 
 ## Not verified
 
-- No page uses the routes; nothing was looked at in the installed app or in WebView2.
+- The Proof tab was driven in Chromium by Playwright (`ui/e2e/proof-tab.spec.mjs`); it was not looked at in the installed app or in WebView2.
+- The time of `tree=current` on a large workspace was not measured; it is one full snapshot.
 - No real model and no large repository: the build was timed on small projects (about a second) and the checks of a pack on synthetic ledgers. What the 120 s
   mean for a workspace of 100,000 files was not measured.
 - Linux and macOS were not run by hand (CI runs Linux). The file modes are checked there only; on Windows the packs inherit the folder's ACL.
@@ -235,4 +291,6 @@ this tree, not that this very call was it. The Hub's own matching of checks (the
 `tests/verify-proof-hub-pack-none.mjs` (every reason a run can meet, and what interrupts a build),
 `tests/verify-proof-hub-pack-race.mjs` (what removes a baseline, against a build that reads there), all three on the real agent loop with a scripted model;
 `tests/verify-proof-http.mjs` and `tests/verify-proof-trust-http.mjs` (a real Hub process, the real command line). `tests/verify-hub-auth.mjs` asks every route without
-the secret. Mutation lists: `proof-hub-pack.json`, `proof-hub-pack-none.json`, `proof-hub-pack-race.json`, `proof-http.json`, `proof-trust-http.json`.
+the secret. `tests/verify-proof-service.mjs` holds `currentTree()`. The page: `ui/tests/proof-tab-view.test.mjs` (what the tab shows, against the Hub's own rules and
+packs), `ui/tests/proof-tab.test.mjs` (the components drawn), `ui/e2e/proof-tab.spec.mjs` (a real Hub, a scripted model). Mutation lists: `proof-hub-pack.json`,
+`proof-hub-pack-none.json`, `proof-hub-pack-race.json`, `proof-http.json`, `proof-trust-http.json`, `proof-service.json`, `proof-view.json`.

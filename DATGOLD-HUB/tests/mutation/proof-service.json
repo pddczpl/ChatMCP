@@ -633,6 +633,73 @@
      "new": "      return { seq: entry.seq };"
     }
    ]
+  },
+  {
+   "name": "PS-now-disabled",
+   "what": "a service disabled by the path of its data folder is asked for a snapshot",
+   "equivalent": "Equivalent: a service that is disabled when it is made has no snapshotter (its constructor leaves it null), so #scan throws and the catch of currentTree() answers null; and #outside() finds the same folder inside once resolved. The check saves the walk.",
+   "patches": [
+    {
+     "file": "lib/proof/service.mjs",
+     "old": "const outside = !this.disabled && await this.#outside();",
+     "new": "const outside = await this.#outside();"
+    }
+   ]
+  },
+  {
+   "name": "PS-now-inside-on-disk",
+   "what": "a Hub data folder inside the workspace once resolved on disk is snapshotted",
+   "patches": [
+    {
+     "file": "lib/proof/service.mjs",
+     "old": "const outside = !this.disabled && await this.#outside();",
+     "new": "const outside = !this.disabled;"
+    }
+   ]
+  },
+  {
+   "name": "PS-now-cached",
+   "what": "the snapshot of the files now may come from the cache",
+   "patches": [
+    {
+     "file": "lib/proof/service.mjs",
+     "old": "const { ref } = await this.#scan({ full: true });",
+     "new": "const { ref } = await this.#scan({ full: false });"
+    }
+   ]
+  },
+  {
+   "name": "PS-now-status",
+   "what": "a snapshot that is not ok gives a tree",
+   "patches": [
+    {
+     "file": "lib/proof/service.mjs",
+     "old": "return ref?.status === 'ok' && typeof ref.tree === 'string' ? idsOf(ref) : null;",
+     "new": "return typeof ref?.tree === 'string' ? idsOf(ref) : null;"
+    }
+   ]
+  },
+  {
+   "name": "PS-now-id",
+   "what": "a snapshot without an id gives a tree",
+   "patches": [
+    {
+     "file": "lib/proof/service.mjs",
+     "old": "return ref?.status === 'ok' && typeof ref.tree === 'string' ? idsOf(ref) : null;",
+     "new": "return ref?.status === 'ok' ? idsOf(ref) : null;"
+    }
+   ]
+  },
+  {
+   "name": "PS-now-throws",
+   "what": "a snapshot that throws makes currentTree() throw",
+   "patches": [
+    {
+     "file": "lib/proof/service.mjs",
+     "old": "    } catch { return null; }\n  }\n\n  /**\n   * After a Hub",
+     "new": "    } catch (error) { throw error; }\n  }\n\n  /**\n   * After a Hub"
+    }
+   ]
   }
  ]
 }

@@ -38,6 +38,9 @@
     {"file":"src/components/inspector/SkillsTab.tsx","rule":"jsx-attribute","text":"skills","reason":"An example value shown in an empty field to show the shape of what to type; it is code, not prose."},
     {"file":"src/components/inspector/SkillsTab.tsx","rule":"jsx-attribute","text":"https://…/SKILL.md","reason":"An example value shown in an empty field to show the shape of what to type; it is code, not prose."},
     {"file":"src/components/inspector/SkillsTab.tsx","rule":"jsx-attribute","text":"my-skill","reason":"An example value shown in an empty field to show the shape of what to type; it is code, not prose."},
-    {"file":"src/components/sessions/SessionSidebar.tsx","rule":"jsx-attribute","text":"C:\\Projects\\my-app","reason":"An example value shown in an empty field to show the shape of what to type; it is code, not prose."}
+    {"file":"src/components/sessions/SessionSidebar.tsx","rule":"jsx-attribute","text":"C:\\Projects\\my-app","reason":"An example value shown in an empty field to show the shape of what to type; it is code, not prose."},
+    {"file":"src/lib/proof-view.ts","rule":"call-argument","text":"not_finite","reason":"A code token of an error that the Proof tab catches (an export that cannot be put back together is refused with a translated message); never shown."},
+    {"file":"src/lib/proof-view.ts","rule":"call-argument","text":"not_json","reason":"A code token of an error that the Proof tab catches (an export that cannot be put back together is refused with a translated message); never shown."},
+    {"file":"src/lib/proof-view.ts","rule":"call-argument","text":"receipts_incomplete","reason":"A code token of an error that the Proof tab catches (an export that cannot be put back together is refused with a translated message); never shown."}
   ]
 }

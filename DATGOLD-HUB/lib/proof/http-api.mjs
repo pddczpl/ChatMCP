@@ -7,6 +7,7 @@
 // (readPackFile, what `chatmcp verify check` runs) before one byte of it is answered; a pack that does not verify is an error. The pack file itself is not served: it holds the
 // patch, the ledger and the acceptance file as they are, unmasked.
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { ACCEPTANCE_FILE, ACCEPTANCE_MAX_BYTES, AcceptanceError, acceptanceSha256, parseAcceptance } from './acceptance.mjs';
 import { readPackFile } from './cli/check.mjs';
 import { PACK_LIMITS, PACK_STATUS, PackStore, packsDirectory, taskOfPack } from './hub-pack.mjs';
@@ -23,7 +24,11 @@ export const APPROVED_BY = 'DatGold (owner)';
 export const FORMATS = Object.freeze(['json', 'md', 'html']);
 export const PAGE = Object.freeze({ defaultLimit: 50, maxLimit: 200 });
 const DEFAULT_LANG = 'vi';
-const QUERY = new Set(['format', 'lang', 'from', 'limit', 'run']);
+const QUERY = new Set(['format', 'lang', 'from', 'limit', 'run', 'tree']);
+/** The one value of `tree`: compare the pack's final tree with the files as they are now. */
+const NOW = 'current';
+/** Why the json answer cannot say whether the files are still the pack's final tree (`current.reason`). */
+export const CURRENT_REASONS = Object.freeze(['workspace_missing', 'other_workspace', 'run_in_progress', 'proof_unavailable', 'snapshot_failed', 'not_comparable']);
 const WHOLE = /^(?:0|[1-9][0-9]{0,8})$/;
 const DIGEST = /^[0-9a-f]{64}$/;
 const HEX_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
@@ -69,6 +74,31 @@ function maskReport(node, secrets) {
   return Object.fromEntries(Object.entries(node).map(([key, item]) => [key, maskReport(item, secrets)]));
 }
 
+/** A folder as it is compared: resolved, and on Windows in one case (as lib/proof/hub-pack.mjs keys its builds). */
+const folderKey = (folder) => (process.platform === 'win32' ? path.resolve(folder).toLowerCase() : path.resolve(folder));
+
+/**
+ * Whether the files are still the tree a pack ends on (`tree=current`): a full snapshot of the open project taken now, recorded nowhere, compared with the final tree of
+ * `statement` by algorithm, object format and id. `service` is the proof service of the open project (lib/proof/service.mjs) or null, `workspace` the folder the task's ledger
+ * was written for. Only that folder is looked at, and only while no run records anything in it. Resolves {state: same | changed | unknown, reason (one of CURRENT_REASONS, null
+ * when the state is known), tree (the ids taken now, or null), at}. Never throws.
+ */
+export async function currentState({ service, workspace, statement }) {
+  const at = new Date().toISOString();
+  const unknown = (reason, tree = null) => ({ state: 'unknown', reason, tree, at });
+  if (!service) return unknown('workspace_missing');
+  if (typeof workspace !== 'string' || folderKey(workspace) !== folderKey(service.root)) return unknown('other_workspace');
+  if (service.active !== null) return unknown('run_in_progress');
+  if (service.disabled) return unknown('proof_unavailable');
+  const now = await service.currentTree().catch(() => null);
+  if (!now) return unknown('snapshot_failed');
+  const tree = { treeAlgorithm: now.treeAlgorithm, objectFormat: now.objectFormat, tree: now.tree };
+  const after = statement.predicate.trees.after;
+  const final = statement.subject.find((subject) => subject.name === 'workspace-tree-after').digest.gitTree;
+  if (after.treeAlgorithm !== tree.treeAlgorithm || after.objectFormat !== tree.objectFormat) return unknown('not_comparable', tree);
+  return { state: final === tree.tree ? 'same' : 'changed', reason: null, tree, at };
+}
+
 const badQuery = (key) => refuse(400, 'bad_query', `Tham số không hợp lệ: ${String(key).slice(0, 40)}.`, { key: String(key).slice(0, 40) });
 
 /** The query of a proof request, or {refused}. */
@@ -85,8 +115,10 @@ function readQuery(params) {
   for (const key of ['from', 'limit', 'run']) if (values.has(key) && !WHOLE.test(values.get(key))) return { refused: badQuery(key) };
   // pages are of the json answer: a report is whole
   for (const key of ['from', 'limit']) if (values.has(key) && format !== 'json') return { refused: badQuery(key) };
+  // the files compared with the pack: a fact of the json answer, never of a report (a report is the pack's alone)
+  if (values.has('tree') && (values.get('tree') !== NOW || format !== 'json')) return { refused: badQuery('tree') };
   const number = (key, fallback) => (values.has(key) ? Number(values.get(key)) : fallback);
-  const query = { format, lang, from: number('from', 0), limit: number('limit', PAGE.defaultLimit), run: number('run', null) };
+  const query = { format, lang, from: number('from', 0), limit: number('limit', PAGE.defaultLimit), run: number('run', null), now: values.has('tree') };
   if (query.limit < 1 || query.limit > PAGE.maxLimit) return { refused: badQuery('limit') };
   if (query.run === 0) return { refused: badQuery('run') };
   return { query };
@@ -163,7 +195,10 @@ export class ProofHttpApi {
       if (read.digest !== digest) throw Object.assign(new Error('another pack'), { code: 'other_digest' });
       if (taskOfPack(read.entries) !== taskId) throw Object.assign(new Error('the pack of another task'), { code: 'other_task' });
       if (!shown) return read;
-      const kept = { statement: read.statement, digest, files: Object.keys(read.files).sort().map((name) => ({ name, bytes: read.files[name].length, sha256: sha256Hex(read.files[name]) })) };
+      const kept = {
+        statement: read.statement, digest, files: Object.keys(read.files).sort().map((name) => ({ name, bytes: read.files[name].length, sha256: sha256Hex(read.files[name]) })),
+        workspace: typeof read.entries[0].record.workspace === 'string' ? read.entries[0].record.workspace : null, // the folder the task's ledger was written for
+      };
       clearTimeout(this.kept?.timer);
       const timer = setTimeout(() => { this.kept = null; }, KEEP_MS);
       timer.unref();
@@ -175,7 +210,7 @@ export class ProofHttpApi {
     return turn;
   }
 
-  #json(taskId, { run, stored, proof, read, query }) {
+  async #json(taskId, { run, stored, proof, read, query }) {
     const { receipts, ...predicate } = read.statement.predicate;
     const seen = { masked: false };
     const items = receipts.slice(query.from, query.from + query.limit);
@@ -185,6 +220,8 @@ export class ProofHttpApi {
       statement: withoutSecrets({ ...read.statement, predicate }, this.#secrets, seen),
       receipts: { total: receipts.length, omitted: predicate.ledger.omittedReceipts, from: query.from, limit: query.limit, next, items: withoutSecrets(items, this.#secrets, seen) },
       files: read.files,
+      // ids, reason codes and a time: nothing of the agent's or the owner's to mask (the proof service of the open project: none without one)
+      current: query.now ? await currentState({ service: this.manager.proofService?.() ?? null, workspace: read.workspace, statement: read.statement }) : null,
     };
     return answer(200, { ...body, masked: seen.masked });
   }

@@ -118,6 +118,9 @@ export const test = base.extend({
           // or an unexpected event stream on another API route is still a failure.
           if (taskStream && mediaType === 'text/event-stream') return;
           if (/^\/api\/tasks\/[0-9a-f-]{36}\/report$/.test(route) && mediaType === 'text/plain') return;
+          // The reports of a proof pack (?format=md|html), which the Proof tab saves as files and never shows (docs/PROOF-HUB-API.md).
+          if (/^\/api\/tasks\/[0-9a-f-]{36}\/proof$/.test(route) && /[?&]format=(md|html)(&|$)/.test(new URL(response.url()).search)
+            && (mediaType === 'text/markdown' || mediaType === 'text/html')) return;
           if (mediaType !== 'application/json') {
             errors.push(`Unexpected API content type: ${response.url()}: ${mediaType || '(missing)'}`);
             return;
