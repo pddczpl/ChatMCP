@@ -11,6 +11,7 @@ import { emptyEntry, emptyServerForm, formFromServer, mcpErrorKey, needsToolRevi
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Input, Select, Textarea } from '@/components/ui/Input';
+import { ConnectClientsPanel } from './ConnectClientsPanel';
 import { EmptyBlock, ErrorLine, LoadingLine, SectionHeading, TabBody } from './parts';
 
 type Notice = { kind: 'ok' | 'error'; text: string } | null;
@@ -85,6 +86,8 @@ export function McpTab() {
         <McpServerCard key={server.id} server={server} onNotice={setNotice}
           onEdit={() => { setNotice(null); setEditing({ form: formFromServer(server), existing: true }); }} />
       ))}
+      {/* The other direction: DatGold's own MCP server, for clients on this computer (P6 ext-20). */}
+      <ConnectClientsPanel />
     </TabBody>
   );
 }

@@ -272,7 +272,7 @@ export function hubMcpProvider({ product = 'DatGold', version, workspaceTools = 
  * the answer is in status() and in one log line. `roots` overrides where the SDK is looked for (tests). The token's scope (ext-19) reaches
  * every request (the listener's scopeOf) and every call (`liveScopes`, the scope now, which the profiles ask again after the owner's
  * answer); setScope() changes it from the next request on.
- * @returns {Promise<{setting: McpServerSettingStore, tokens: McpServerTokenStore | null, status: () => object, rotate: () => Promise<string>, setScope: (scope: string[]) => Promise<string[]>, close: () => Promise<void>}>}
+ * @returns {Promise<{setting: McpServerSettingStore, tokens: McpServerTokenStore | null, status: () => object, rotate: () => Promise<string>, reveal: () => Promise<string>, revoke: () => Promise<void>, setScope:(scope: string[]) => Promise<string[]>, close: () => Promise<void>}>}
  */
 export async function startHubMcpServer({ env = process.env, directory, protector, roots, name, version, dashboardPort, tools, call, scopeChallenge, log = () => {}, registerSecret = () => {}, bodyLimit, rateLimit, anonymousRateLimit } = {}) {
   const setting = new McpServerSettingStore({ directory, env, log });
@@ -287,7 +287,19 @@ export async function startHubMcpServer({ env = process.env, directory, protecto
       if (!handle.tokens) throw Object.assign(new Error('The MCP server is not running.'), { code: 'mcp_server_off', statusCode: 409 });
       const token = await handle.tokens.rotate();
       registerSecret(token);
+      log('MCP server: a new access token replaced the old one.');
       return token;
+    },
+    /** The token for the owner's connection kit (ext-20): unsealed on request, never logged. 409 while the server is off, 404 with no token. */
+    async reveal() {
+      if (!handle.tokens) throw Object.assign(new Error('The MCP server is not running.'), { code: 'mcp_server_off', statusCode: 409 });
+      return handle.tokens.reveal();
+    },
+    /** The owner revokes the token (ext-20): every request is refused from the next one on, until rotate() makes a new one. */
+    async revoke() {
+      if (!handle.tokens) throw Object.assign(new Error('The MCP server is not running.'), { code: 'mcp_server_off', statusCode: 409 });
+      await handle.tokens.revoke();
+      log('MCP server: the access token was revoked; no client is served until a new one is made.');
     },
     /** The owner's choice of profiles for the token (lib/mcp/server-scope.mjs); refused (400) for an unknown or empty scope. */
     async setScope(scope) {

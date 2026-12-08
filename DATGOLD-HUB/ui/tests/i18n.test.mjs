@@ -95,6 +95,8 @@ const KEPT_IN_ENGLISH = [
   'agents_wf_completed', 'agents_wf_cancelled', 'agents_wf_needs_review', 'agents_wf_paused', 'agents_wf_running', 'agents_wf_agents_other', 'agents_wf_progress', 'agents_wf_tokens', 'agents_wf_phases',
   'agents_conv_profile_title', 'agents_mp_label', 'agents_mp_select_label', 'agents_mp_roles', 'agents_mp_roles_field',
   'agents_out_approve_name', 'agents_out_withhold_name', 'agents_out_redact_name',
+  // the names of two MCP clients, in the connection kit of the MCP tab
+  'mcp_kit_snippet_codex', 'mcp_kit_snippet_claude_code',
 ];
 
 test('a string that is the same in both languages is on the list of those kept in English on purpose', () => {
