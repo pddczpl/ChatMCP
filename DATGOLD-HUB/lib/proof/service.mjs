@@ -278,6 +278,20 @@ export class ProofService {
   }
 
   /**
+   * The tree the workspace's files make now: a full snapshot that is recorded nowhere, for the Proof tab, which compares it with the final tree of a pack
+   * (docs/PROOF-HUB-API.md, "Is it still the tree on disk"). Resolves with its ids, or null: the service is disabled, the Hub's data folder is in the workspace,
+   * the snapshot failed or has no id. Waits behind a snapshot that is being taken (calls on one snapshotter are serialised). Never throws.
+   */
+  async currentTree() {
+    try {
+      const outside = !this.disabled && await this.#outside();
+      if (!outside) return null;
+      const { ref } = await this.#scan({ full: true });
+      return ref?.status === 'ok' && typeof ref.tree === 'string' ? idsOf(ref) : null;
+    } catch { return null; }
+  }
+
+  /**
    * After a Hub that died: the uncertain records the ledger of `taskId` lacks (a call that started and has no record, a run that has no end).
    * Written once; resolves with how many were written (0 for no ledger, a broken one, or one that lacks nothing).
    */

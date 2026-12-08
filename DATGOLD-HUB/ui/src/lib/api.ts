@@ -2,6 +2,7 @@ import { browseNativeWorkspace } from './native-folder-picker.ts';
 import type { OutboundReview, HubState, HubHealth, Task, TaskDetail, ChatAttachment, WorkspaceCollection, BackgroundRun, BackgroundWorkflow, TreeEntry, FileData, GitStatus, Checkpoint, GitReview, TaskReviewAnswer, TerminalState, Plan, MarketplacePlugin, ProviderPreset, ModelInfo, AccountModel, CatalogModels, CatalogStatus, UpdateInfo, UpdateCheckAnswer, UpdateDownloadAnswer, UpdateCancelAnswer } from '@/types';
 import type { RestorePreview, RestoreResult, Shas } from './rollback.ts';
 import { normalizeTask } from './task-view.ts';
+import { proofQuery, type AcceptanceAnswer, type ProofAnswer } from './proof-view.ts';
 import { getHubSecret, hubSessionReady, reportHubSessionLost } from './session.ts';
 
 export interface BackendCapabilityReport {
@@ -162,6 +163,24 @@ export async function request<T>(route: string, options: RequestInit = {}): Prom
   return data as T;
 }
 
+/**
+ * A route that answers text: a report of a proof pack (GET /api/tasks/:id/proof?format=md|html, docs/PROOF-HUB-API.md), which the Hub serves as a download. The headers
+ * of request(); the body comes back as text and is never put into the page as markup. A refusal is the Hub's JSON and is thrown as request() throws it, with its code.
+ */
+export async function requestText(route: string): Promise<string> {
+  await hubSessionReady;
+  const headers: Record<string, string> = { 'X-ChatMCP-Request': 'local-dashboard', 'X-ChatMCP-UI-Build': UI_BUILD };
+  const secret = getHubSecret();
+  if (secret) headers.Authorization = `Bearer ${secret}`;
+  const res = await fetch(route, { headers, cache: 'no-store', credentials: 'same-origin' });
+  if (res.ok) return res.text();
+  let data: { error?: string; code?: string } | null = null;
+  try { data = await res.json(); } catch { data = null; }
+  if (res.status === 401 && data?.code === 'hub_auth_required') reportHubSessionLost();
+  const err = Object.assign(new Error(String(data?.error ?? res.status)), { status: res.status, code: data?.code });
+  throw err;
+}
+
 export const api = {
   request,
   getHealth: () => request<HubHealth>('/api/health'),
@@ -189,6 +208,16 @@ export const api = {
     request<{task:TaskDetail}>('/api/tasks/accept-criterion',{
       method:'POST',body:JSON.stringify(payload)
     }).then(r=>({task:normalizeTask(r.task)})),
+  // Proof-of-Done (the Proof tab): the pack of a run of a task, its reports, the acceptance file of the open project and the owner's trust in exactly its bytes
+  getTaskProof: (id: string, options: { run?: number | null; from?: number; limit?: number; current?: boolean } = {}) =>
+    request<ProofAnswer>(`/api/tasks/${encodeURIComponent(id)}/proof${proofQuery(options)}`),
+  getProofReport: (id: string, format: 'md' | 'html', lang: 'vi' | 'en', run: number | null) =>
+    requestText(`/api/tasks/${encodeURIComponent(id)}/proof${proofQuery({ format, lang, run })}`),
+  getAcceptance: () => request<AcceptanceAnswer>('/api/proof/acceptance'),
+  trustAcceptance: (sha256: string) =>
+    request<{ trusted: true; sha256: string; approvedBy: string; at: string }>('/api/proof/trust-acceptance', { method: 'POST', body: JSON.stringify({ sha256 }) }),
+  revokeAcceptance: (sha256: string) =>
+    request<{ revoked: boolean; sha256: string; trusted: false }>('/api/proof/revoke-acceptance', { method: 'POST', body: JSON.stringify({ sha256 }) }),
   cancelTask: (id: string) => request<{ task: TaskDetail }>('/api/tasks/cancel', { method: 'POST', body: JSON.stringify({ id }) }).then((r) => ({ task: normalizeTask(r.task) })),
   deleteTask: (id: string) => request<{ ok: boolean; deletedId: string; deletedIds?: string[]; preservedWorktrees?: string[] }>('/api/tasks/delete', { method: 'POST', body: JSON.stringify({ id }) }),
   setAutoResume: (id: string, enabled: boolean) => request<{ task: TaskDetail }>('/api/tasks/auto-resume', { method: 'POST', body: JSON.stringify({ id, enabled }) }),

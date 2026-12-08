@@ -536,7 +536,7 @@ The statement is written as canonical JSON to the state folder (`<taskId>.statem
 `data.statement` with `--json`; beside it, the pack file (`<taskId>.pack.json`, `data.packFile`, "The pack file" below) carries the
 statement with the patch, the ledger and the acceptance file, for `check` and `reproduce` elsewhere. `pack_evidenced` (exit 0) when there is at least one criterion and every one is `evidenced` or
 `owner_accepted`; `pack_unverified` (exit 1) otherwise: stale evidence, an untrusted file, changed checks, a failed check, a manual
-criterion (owner acceptances come with the Proof tab, pod-34; the CLI passes none). A plain folder has no patch, so its pack is
+criterion (no owner acceptance of a criterion of the file is recorded yet: the Proof tab, pod-34, shows it and records none; the CLI passes none). A plain folder has no patch, so its pack is
 `not_a_repository` (exit 4); the other reasons a patch cannot be made are in the table below.
 
 ## The pack file
@@ -728,7 +728,7 @@ network, as may the setup and the checks `reproduce` runs once the person truste
 
 ## What it does not do yet
 
-- No owner acceptance of a manual criterion (pod-34); the pack is not signed (the spec), so `check` proves a pack whole, not who made it.
+- No owner acceptance of a manual criterion (the Proof tab, pod-34, shows the criterion and records none); the pack is not signed (the spec), so `check` proves a pack whole, not who made it.
 - `exec`'s limits are in its own section ("What exec does not do"), `reproduce`'s in its own ("What reproduce does not do").
 - The integrity level is the spec's `unconfined`: the CLI runs as the person, and anything that runs as the same user can rewrite the
   state folder. What it records is tamper-evident, it is not tamper-proof (see [PROOF-LEDGER.md](PROOF-LEDGER.md)).

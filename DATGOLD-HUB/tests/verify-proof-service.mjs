@@ -259,6 +259,46 @@ try {
     ok('begin() and end() return the tree they recorded (the ids of the record at begin\'s seq, of the task_end record), and a reference without an id when the snapshot failed');
   }
   {
+    // currentTree() (the Proof tab, pod-34): the tree the files make now, a full snapshot that is recorded nowhere; null when there is none.
+    const repo = await makeRepo('now');
+    const hubDir = path.join(temp, 'now-hub');
+    const service = new ProofService({ hubDir, root: repo });
+    const now = await service.currentTree();
+    const real = await snapshotTree({ root: repo, stateDir: path.join(temp, 'now-state'), full: true });
+    assert.deepEqual(Object.keys(now).sort(), ['objectFormat', 'rawTree', 'status', 'tree', 'treeAlgorithm']);
+    assert.deepEqual([now.status, now.treeAlgorithm, now.objectFormat, now.tree, now.rawTree], ['ok', real.treeAlgorithm, real.objectFormat, real.tree, real.rawTree], 'the ids of a full snapshot of the files');
+    await assert.rejects(fs.stat(path.join(hubDir, 'proof', 'task-now.jsonl')), { code: 'ENOENT' });
+    assert.deepEqual((await fs.readdir(path.join(hubDir, 'proof'))).filter((name) => name.endsWith('.jsonl')), [], 'no ledger was written');
+    await fs.writeFile(path.join(repo, 'later.txt'), 'later\n');
+    assert.notEqual((await service.currentTree()).tree, now.tree, 'a file written since: another tree');
+    let full = null;
+    service.snapshotter = { snapshot: async (options) => { full = options.full; return { status: 'failed', treeAlgorithm: null, objectFormat: null, tree: null }; } };
+    assert.equal(await service.currentTree(), null, 'a failed snapshot: no tree');
+    assert.equal(full, true, 'it is a full snapshot (no cache)');
+    service.snapshotter = { snapshot: async () => ({ status: 'unbounded', treeAlgorithm: 'git-pinned-v1', objectFormat: 'sha1', tree: 'a'.repeat(40) }) };
+    assert.equal(await service.currentTree(), null, 'only a snapshot whose status is ok counts');
+    service.snapshotter = { snapshot: async () => ({ status: 'ok', treeAlgorithm: 'git-pinned-v1', objectFormat: 'sha1', tree: null }) };
+    assert.equal(await service.currentTree(), null, 'and only with an id');
+    service.snapshotter = { snapshot: async () => { throw Object.assign(new Error('gone'), { code: 'root_unreadable' }); } };
+    assert.equal(await service.currentTree(), null, 'a snapshot that threw: no tree');
+    service.snapshotter = { snapshot: async () => 'not a snapshot' }; // the record of it refuses it (ledger_bad_record): currentTree() still answers
+    assert.equal(await service.currentTree(), null, 'a snapshot that is not an object: no tree, and no throw');
+    const inside = new ProofService({ hubDir: path.join(repo, '.hub-state'), root: repo });
+    inside.snapshotter = { snapshot: async () => { throw new Error('a disabled service takes no snapshot'); } };
+    assert.equal(await inside.currentTree(), null, 'a Hub data folder inside the workspace: none');
+    await fs.mkdir(path.join(repo, 'linked-now'), { recursive: true });
+    const link = path.join(temp, 'now-link');
+    await fs.symlink(path.join(repo, 'linked-now'), link, process.platform === 'win32' ? 'junction' : 'dir');
+    const linked = new ProofService({ hubDir: path.join(link, 'hub'), root: repo });
+    let asked = 0;
+    linked.snapshotter = { snapshot: async () => { asked += 1; return { status: 'ok', treeAlgorithm: 'git-pinned-v1', objectFormat: 'sha1', tree: 'a'.repeat(40) }; } };
+    assert.equal(linked.disabled, null, 'the folder is outside the workspace by its spelling');
+    // Through a junction a folder may not be creatable at all (seen on Windows): that alone would make the answer null. What is checked is that the
+    // folder was resolved on disk, found inside, and no snapshot was asked for.
+    assert.deepEqual([await linked.currentTree(), linked.disabled, asked], [null, 'state_inside_workspace', 0], 'nor one that is inside once resolved on disk');
+    ok('currentTree(): the ids of a full snapshot of the files now, recorded nowhere; null for a failed, unbounded or id-less snapshot, one that threw or is not an object, and a Hub data folder inside the workspace');
+  }
+  {
     // The Hub's data folder inside the workspace: every ledger write would change the tree it records. Refused (docs/PROOF-BASELINE.md).
     const repo = await makeRepo('inside');
     // `..hub` and `...` are names inside the workspace that only start with two dots (audit of #154, N1).
