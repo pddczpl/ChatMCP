@@ -101,7 +101,11 @@ Không được ghi trong gói này: statement v0.1 không có trường nào ch
 
 Quy ra đồng Việt Nam: 31.358.022 VND, theo tỷ giá do người tạo báo cáo đưa ra: 1 USD = 25.400 VND ngày 2026-11-20, nguồn `Vietcombank, tỷ giá bán ra`. Tỷ giá này chưa được kiểm tra.
 
-Chi phí cho mỗi tiêu chí được kiểm chứng: không được ghi trong gói này. Statement v0.1 chỉ có một chi phí cho toàn bộ lần chạy, và ở đây không chia nhỏ số đó.
+Chi phí cho mỗi tiêu chí được kiểm chứng: 617,2839 USD, tức chi phí của toàn bộ lần chạy chia cho số tiêu chí có bằng chứng (2).
+
+Quy ra đồng Việt Nam: 15.679.011 VND cho mỗi tiêu chí được kiểm chứng, theo tỷ giá nêu trên.
+
+Đây chỉ là một phép chia: nó không cho biết từng tiêu chí tốn bao nhiêu, vì gói chỉ ghi một chi phí cho toàn bộ lần chạy. Chỉ tính các tiêu chí có bằng chứng; tiêu chí do chủ dự án chấp nhận thì chưa được lệnh kiểm tra nào kiểm chứng.
 
 ### Mức toàn vẹn và giới hạn
 

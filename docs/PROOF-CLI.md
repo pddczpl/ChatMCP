@@ -516,6 +516,9 @@ no repository, and runs nothing.
   `report_exists` (exit 1) and nothing changes. It is the one file of this command, in a folder that exists.
 - `--vnd-rate` with `--vnd-rate-date` and `--vnd-rate-source` adds the cost in Vietnamese dong at that rate, shown with its date and source;
   one without the others is `missing_argument`. There is no built-in rate and none is fetched.
+- The Cost section also prints the **cost per verified criterion** (pod-31): the whole run's cost divided by the number of `evidenced`
+  criteria, said to be a plain division, rounded half up to 8 decimals, in dong too when a rate is given; or why there is none (an unknown
+  or incomplete cost, no `evidenced` criterion). It is worked out from the pack, not recorded in it ([PROOF-RENDER.md](PROOF-RENDER.md#cost-per-verified-criterion)).
 - **Exit 0 says that the pack verifies and the report was made, not that its criteria are evidenced**: a report is wanted most when they are
   not. `data.verdict` names the verdict; gate on `check`.
 - `--format`, `--out` and the rate without `--pack` are `missing_argument`: the session has no report (build a pack first).

@@ -18,7 +18,7 @@ changed predicate gets a new version and a new type URL. Nothing here is final.
 
 **Who builds one.** `chatmcp verify pack` and `exec` ([PROOF-CLI.md](../PROOF-CLI.md)) and the Hub at the end of a run ([PROOF-HUB-API.md](../PROOF-HUB-API.md), pod-33). pod-30 renders a pack as
 Markdown and HTML, pod-32 verifies one (check and reproduce; the pack file that carries a statement
-with the patch, the ledger and the acceptance file it names is described in [PROOF-CLI.md](../PROOF-CLI.md), "The pack file"), and pod-31 will add cost per criterion.
+with the patch, the ledger and the acceptance file it names is described in [PROOF-CLI.md](../PROOF-CLI.md), "The pack file"), and pod-31 derives the cost per verified criterion from `cost` and the criteria's statuses when a report is made ([PROOF-RENDER.md](../PROOF-RENDER.md#cost-per-verified-criterion)): v0.1 holds no field for it.
 
 **Unsigned.** A v0.1 statement is not signed and not wrapped in a DSSE envelope; signing (DSSE) comes in a later version. Its canonical
 digest (below) names a statement, it does not say who made it.
@@ -301,7 +301,7 @@ A caller may lower the first four (`limits`), never raise them.
 - The ledger's end is not anchored: lines removed from its end leave a shorter ledger that still verifies (`ledger-end-not-anchored`).
 - No part of the Hub writes `permission` records or owner acceptances yet (pod-17, pod-34): the summary reads the `decision` field
   they are expected to have.
-- Later versions: a DSSE envelope and signing, cost per criterion (pod-31), and whatever outside feedback changes.
+- Later versions: a DSSE envelope and signing, a migration of the receipts and acceptance schema (pod-43), and whatever outside feedback changes.
 
 ## Tests
 

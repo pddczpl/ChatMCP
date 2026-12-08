@@ -101,7 +101,11 @@ Not recorded in this pack: a v0.1 statement has no field for what was sent out o
 
 In Vietnamese dong: 31,358,022 VND, at the rate given by whoever made this report: 1 USD = 25,400 VND on 2026-11-20, source `Vietcombank, tỷ giá bán ra`. The rate was not checked.
 
-Cost per verified criterion: not recorded in this pack. A v0.1 statement holds one cost for the whole run, and it is not divided here.
+Cost per verified criterion: 617.2839 USD, the cost of the whole run divided by the number of evidenced criteria (2).
+
+In Vietnamese dong: 15,679,011 VND per verified criterion, at the rate above.
+
+This is a plain division: it does not say what any one criterion cost, because the pack records one cost for the whole run. Only evidenced criteria count; a criterion the owner accepted was not verified by its checks.
 
 ### Integrity level and limitations
 

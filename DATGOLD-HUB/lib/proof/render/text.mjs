@@ -41,14 +41,17 @@ const grouped = (digits, lang) => digits.replace(/\B(?=(?:[0-9]{3})+$)/g, SEPARA
 /** A whole number from 0 (a number or a BigInt) with its thousands grouped: 1,234,567 in English, 1.234.567 in Vietnamese. */
 export const formatInteger = (value, lang) => grouped(String(value), lang);
 
-/** The exact decimal digits of a finite number from 0, as ECMAScript prints it: {digits (a BigInt), scale}; 1.25e-9 is {125n, 11}. */
-function decimalOf(value) {
+/**
+ * The exact decimal digits of a finite number from 0, as ECMAScript prints it, or of its decimal text: {digits (a BigInt), scale};
+ * 1.25e-9 is {125n, 11}. Also used by ../cost.mjs.
+ */
+export function decimalOf(value) {
   const [, whole, fraction = '', exponent = '0'] = /^([0-9]+)(?:\.([0-9]+))?(?:e([+-][0-9]+))?$/.exec(String(value));
   const scale = fraction.length - Number(exponent);
   return scale >= 0 ? { digits: BigInt(whole + fraction), scale } : { digits: BigInt(whole + fraction) * 10n ** BigInt(-scale), scale: 0 };
 }
 
-/** A finite number from 0, every digit of it (never rounded, never an exponent), in the spelling of `lang`. */
+/** A finite number from 0 (or its decimal text), every digit of it (never rounded, never an exponent), in the spelling of `lang`. */
 export function formatDecimal(value, lang) {
   const { digits, scale } = decimalOf(value);
   const padded = String(digits).padStart(scale + 1, '0');

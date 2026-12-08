@@ -151,7 +151,7 @@ Phần đã biết: 0,0000125 USD. Gói cho biết số này không gồm mọi 
 
 Không có số tiền bằng đồng Việt Nam: không có tỷ giá nào được đưa ra; báo cáo không có sẵn tỷ giá và không tải tỷ giá về.
 
-Chi phí cho mỗi tiêu chí được kiểm chứng: không được ghi trong gói này. Statement v0.1 chỉ có một chi phí cho toàn bộ lần chạy, và ở đây không chia nhỏ số đó.
+Chi phí cho mỗi tiêu chí được kiểm chứng: không rõ. Phần chi phí đã biết không gồm mọi lời gọi, và một phần của chi phí thì không đem chia như thể đó là toàn bộ.
 
 ### Mức toàn vẹn và giới hạn
 
