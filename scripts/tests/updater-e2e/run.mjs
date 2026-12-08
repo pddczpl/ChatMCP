@@ -605,7 +605,7 @@ async function main() {
   await run.driver.waitFor("document.querySelector('#root header')", { timeoutMs: 120_000, label: 'the Studio again' });
   await sleep(3000);
   ev.check(!(await run.driver.isVisible('update-applied')), 'and the page, three seconds after it was drawn, shows no "Updated to" strip');
-  ev.check(run.feed.requests.length >= 3 && run.feed.requests.every((request) => request.url.startsWith('/pddczpl/ChatMCP/releases/') || request.url.startsWith('/github-production-release-asset/')), 'every request that reached the stand-in was for a release file, at a path GitHub would serve it from', run.feed.requests.map((request) => request.url.split('?')[0]).join(' '));
+  ev.check(run.feed.requests.length >= 3 && run.feed.requests.every((request) => request.url.startsWith('/pddczpl/DatGold-CodingAgent/releases/') || request.url.startsWith('/github-production-release-asset/')), 'every request that reached the stand-in was for a release file, at a path GitHub would serve it from', run.feed.requests.map((request) => request.url.split('?')[0]).join(' '));
 }
 
 // ---- the end: what was started is stopped, what was set is cleared; the same for a signal and for a crash ---------------------------------------------------------

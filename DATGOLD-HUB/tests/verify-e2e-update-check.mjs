@@ -90,7 +90,7 @@ await runScenario({
   t.equal([first.status, first.json.checked, first.json.throttled], [200, true, false], 'POST check: 200, a check was made');
   t.equal(Object.keys(first.json).sort(), ['checked', 'csrfToken', 'throttled', 'update'], 'the answer holds the state under "update" next to the two flags');
   const found = first.json.update;
-  t.equal([found.current, found.latest, found.available, found.installerName, found.notesUrl, found.error, found.checking], [VERSION, NEXT_PATCH, true, 'DatGoldSetup.exe', `https://github.com/pddczpl/ChatMCP/releases/tag/v${NEXT_PATCH}`, null, false], 'a newer release: the version, the installer name from the manifest, the link made from the version');
+  t.equal([found.current, found.latest, found.available, found.installerName, found.notesUrl, found.error, found.checking], [VERSION, NEXT_PATCH, true, 'DatGoldSetup.exe', `https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v${NEXT_PATCH}`, null, false], 'a newer release: the version, the installer name from the manifest, the link made from the version');
   t.equal([found.signature, found.kid, found.installerBytes], ['missing', null, 232753314], 'the owner has not signed it yet (the stand-in has no signature): the release shows up, "missing" says no download, and the size is the one the manifest gives');
   t.equal(found.autoCheck, { enabled: false, saved: null, needsChoice: true }, 'and the owner is still not asked-and-answered: a manual check is not an answer');
   t.equal(feed.checks(), 1, 'one check');
@@ -101,7 +101,7 @@ await runScenario({
     for (const name of Object.keys(request.headers)) names.add(name);
   }
   t.equal([...names].sort(), ['accept', 'connection', 'host', 'user-agent'], 'the only headers: nothing that identifies the person (no cookie, no login, no referrer, no language)');
-  t.check(feed.requests.every((request) => new RegExp(`^/(pddczpl/ChatMCP/releases/(latest/download|download/v${exactly(NEXT_PATCH)})/RELEASE-MANIFEST\\.json(\\.sig)?|github-production-release-asset/)`).test(request.url)), 'every address asked for is the manifest, its signature or a hop towards one of them: no installer, no page, nothing to download');
+  t.check(feed.requests.every((request) => new RegExp(`^/(pddczpl/DatGold-CodingAgent/releases/(latest/download|download/v${exactly(NEXT_PATCH)})/RELEASE-MANIFEST\\.json(\\.sig)?|github-production-release-asset/)`).test(request.url)), 'every address asked for is the manifest, its signature or a hop towards one of them: no installer, no page, nothing to download');
   t.check(feed.requests.every((request) => !/\.exe|\.zip|installer/i.test(request.url.split('?')[0])), 'in particular not the installer the manifest names');
   t.equal(read(hub, STATE), { version: 1, latest: NEXT_PATCH, installerName: 'DatGoldSetup.exe', checkedAt: found.checkedAt, lastAttemptAt: found.lastAttemptAt, skippedVersion: null }, 'the state file: the release, the installer name and the two times');
   t.check(read(hub, SETTINGS) === null, 'and no setting: the owner has not decided');

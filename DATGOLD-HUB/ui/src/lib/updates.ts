@@ -9,7 +9,7 @@ import type { UpdateInfo } from '../types/index';
 export type Lang = 'vi' | 'en';
 
 /** The page of the notes of a release, up to the version: the Hub builds the link from the version it read, and the page insists on the same shape. */
-export const NOTES_PREFIX = 'https://github.com/pddczpl/ChatMCP/releases/tag/v';
+export const NOTES_PREFIX = 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v';
 const RELEASE = /^\d+\.\d+\.\d+$/;
 /** The Hub answers a second "Check now" within a minute of the last attempt without asking GitHub (SCHEDULE.minManualGapMs); the page waits the same, and never longer. */
 const MANUAL_GAP_MS = 60_000;

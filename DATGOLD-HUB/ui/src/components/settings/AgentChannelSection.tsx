@@ -138,13 +138,13 @@ export function AgentChannelSection() {
 
         <div className="flex flex-wrap gap-2" data-testid="browser-companion-install-links">
           <a className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-surface px-3 text-[13px] font-medium text-primary transition-colors hover:border-line-strong hover:bg-hover"
-            href="https://github.com/pddczpl/ChatMCP/releases/latest/download/DatGold-Browser-Companion.zip"
+            href="https://github.com/pddczpl/DatGold-CodingAgent/releases/latest/download/DatGold-Browser-Companion.zip"
             target="_blank" rel="noopener noreferrer"
             aria-label={t('chan_zip_aria')}>
             <Download className="h-3.5 w-3.5" /> {t('chan_zip_link')}
           </a>
           <a className="inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-[13px] text-muted transition-colors hover:border-line-strong hover:bg-hover hover:text-fg"
-            href="https://github.com/pddczpl/ChatMCP/blob/main/DATGOLD-HUB/extension/INSTALL-EXTENSION.txt"
+            href="https://github.com/pddczpl/DatGold-CodingAgent/blob/main/DATGOLD-HUB/extension/INSTALL-EXTENSION.txt"
             target="_blank" rel="noopener noreferrer">{t('chan_install_guide')}</a>
         </div>
         <p className="text-[12px] leading-5 text-muted">

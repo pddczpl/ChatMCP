@@ -26,8 +26,8 @@ export function feedManifest(overrides = {}) {
   };
 }
 
-const FIRST_HOP = '/pddczpl/ChatMCP/releases/latest/download/RELEASE-MANIFEST.json';
-const TAG_BASE = (version) => `/pddczpl/ChatMCP/releases/download/v${version}`;
+const FIRST_HOP = '/pddczpl/DatGold-CodingAgent/releases/latest/download/RELEASE-MANIFEST.json';
+const TAG_BASE = (version) => `/pddczpl/DatGold-CodingAgent/releases/download/v${version}`;
 const CDN = '/github-production-release-asset';
 const SIGNED_QUERY = '?X-Amz-Signature=SIGNED-QUERY-MUST-NOT-BE-KEPT&X-Amz-Expires=300';
 const CHUNK = 64 * 1024;

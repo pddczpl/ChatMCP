@@ -44,12 +44,12 @@ if ($null -ne $app) {
 $hubLauncher = Join-Path $root 'DATGOLD-HUB\Start-ChatMcpHub.ps1'
 if (-not (Test-Path -LiteralPath $hubLauncher -PathType Leaf)) {
     Write-Host '[DatGold Desktop] STOPPED: this folder holds neither the desktop app (ChatMCP.exe) nor the Hub (DATGOLD-HUB\Start-ChatMcpHub.ps1).'
-    Write-Host '[DatGold Desktop] Install DatGold with DatGoldSetup.exe from https://github.com/pddczpl/ChatMCP/releases, or run this from a complete source checkout.'
+    Write-Host '[DatGold Desktop] Install DatGold with DatGoldSetup.exe from https://github.com/pddczpl/DatGold-CodingAgent/releases, or run this from a complete source checkout.'
     exit 1
 }
 
 Write-Host '[DatGold Desktop] The desktop app (ChatMCP.exe) is not in this folder, so the dashboard opens in your browser instead.'
-Write-Host '[DatGold Desktop] The app itself comes with DatGoldSetup.exe (https://github.com/pddczpl/ChatMCP/releases).'
+Write-Host '[DatGold Desktop] The app itself comes with DatGoldSetup.exe (https://github.com/pddczpl/DatGold-CodingAgent/releases).'
 $hubParameters = @{ Port = $Port }
 if (-not [string]::IsNullOrWhiteSpace($ProjectPath)) { $hubParameters['ProjectPath'] = $ProjectPath }
 $global:LASTEXITCODE = 0

@@ -153,7 +153,7 @@
    "patches": [
     {
      "file": "native-shared/OpenLink.cs",
-     "old": "if (!parsed.AbsolutePath.StartsWith(ExternalPathPrefix, StringComparison.Ordinal)) return false;",
+     "old": "if (!path.StartsWith(ExternalPathPrefix, StringComparison.Ordinal) && !path.StartsWith(FormerPathPrefix, StringComparison.Ordinal)) return false;",
      "new": ""
     }
    ]
@@ -164,8 +164,19 @@
    "patches": [
     {
      "file": "native-shared/OpenLink.cs",
-     "old": "parsed.AbsolutePath.StartsWith(ExternalPathPrefix, StringComparison.Ordinal)",
-     "new": "parsed.AbsolutePath.StartsWith(ExternalPathPrefix, StringComparison.OrdinalIgnoreCase)"
+     "old": "path.StartsWith(ExternalPathPrefix, StringComparison.Ordinal)",
+     "new": "path.StartsWith(ExternalPathPrefix, StringComparison.OrdinalIgnoreCase)"
+    }
+   ]
+  },
+  {
+   "name": "link-former-prefix-ignores-case",
+   "what": "the owner and the repository of the former address may be written in any letter case",
+   "patches": [
+    {
+     "file": "native-shared/OpenLink.cs",
+     "old": "path.StartsWith(FormerPathPrefix, StringComparison.Ordinal)",
+     "new": "path.StartsWith(FormerPathPrefix, StringComparison.OrdinalIgnoreCase)"
     }
    ]
   },
@@ -175,8 +186,96 @@
    "patches": [
     {
      "file": "native-shared/OpenLink.cs",
-     "old": "internal const string ExternalPathPrefix = \"/pddczpl/ChatMCP/releases/\";",
-     "new": "internal const string ExternalPathPrefix = \"/pddczpl/ChatMCP/\";"
+     "old": "internal const string ExternalPathPrefix = \"/pddczpl/DatGold-CodingAgent/releases/\";",
+     "new": "internal const string ExternalPathPrefix = \"/pddczpl/DatGold-CodingAgent/\";"
+    }
+   ]
+  },
+  {
+   "name": "link-former-prefix-widened",
+   "what": "the whole repository under its former address is allowed, not only its release pages",
+   "patches": [
+    {
+     "file": "native-shared/OpenLink.cs",
+     "old": "internal const string FormerPathPrefix = \"/pddczpl/ChatMCP/releases/\";",
+     "new": "internal const string FormerPathPrefix = \"/pddczpl/ChatMCP/\";"
+    }
+   ]
+  },
+  {
+   "name": "link-prefix-no-slash",
+   "what": "the new prefix loses its last slash, so a name that only starts with releases passes",
+   "patches": [
+    {
+     "file": "native-shared/OpenLink.cs",
+     "old": "internal const string ExternalPathPrefix = \"/pddczpl/DatGold-CodingAgent/releases/\";",
+     "new": "internal const string ExternalPathPrefix = \"/pddczpl/DatGold-CodingAgent/releases\";"
+    }
+   ]
+  },
+  {
+   "name": "link-prefix-name-cut",
+   "what": "the new prefix is cut after the start of the name, so any repository whose name starts with DatGold passes",
+   "patches": [
+    {
+     "file": "native-shared/OpenLink.cs",
+     "old": "if (!path.StartsWith(ExternalPathPrefix, StringComparison.Ordinal) && ",
+     "new": "if (!path.StartsWith(\"/pddczpl/DatGold\", StringComparison.Ordinal) && "
+    }
+   ]
+  },
+  {
+   "name": "link-former-prefix-no-slash",
+   "what": "the former prefix loses its last slash, so a name that only starts with releases passes",
+   "patches": [
+    {
+     "file": "native-shared/OpenLink.cs",
+     "old": "internal const string FormerPathPrefix = \"/pddczpl/ChatMCP/releases/\";",
+     "new": "internal const string FormerPathPrefix = \"/pddczpl/ChatMCP/releases\";"
+    }
+   ]
+  },
+  {
+   "name": "link-new-prefix-refused",
+   "what": "only the former address opens: the release pages under the new name are refused",
+   "patches": [
+    {
+     "file": "native-shared/OpenLink.cs",
+     "old": "if (!path.StartsWith(ExternalPathPrefix, StringComparison.Ordinal) && !path.StartsWith(FormerPathPrefix, StringComparison.Ordinal)) return false;",
+     "new": "if (!path.StartsWith(FormerPathPrefix, StringComparison.Ordinal)) return false;"
+    }
+   ]
+  },
+  {
+   "name": "link-former-prefix-refused",
+   "what": "only the new address opens: a page or a saved notice that still carries the former address opens nothing",
+   "patches": [
+    {
+     "file": "native-shared/OpenLink.cs",
+     "old": "if (!path.StartsWith(ExternalPathPrefix, StringComparison.Ordinal) && !path.StartsWith(FormerPathPrefix, StringComparison.Ordinal)) return false;",
+     "new": "if (!path.StartsWith(ExternalPathPrefix, StringComparison.Ordinal)) return false;"
+    }
+   ]
+  },
+  {
+   "name": "link-prefixes-both-required",
+   "what": "the path must start with both prefixes (an or where an and belongs), so nothing opens",
+   "patches": [
+    {
+     "file": "native-shared/OpenLink.cs",
+     "old": "StringComparison.Ordinal) && !path.StartsWith(FormerPathPrefix",
+     "new": "StringComparison.Ordinal) || !path.StartsWith(FormerPathPrefix"
+    }
+   ]
+  },
+  {
+   "name": "link-former-prefix-is-the-new",
+   "what": "the former prefix is set to the new one (the former address is dropped by a copy and paste)",
+   "patches": [
+    {
+     "file": "native-shared/OpenLink.cs",
+     "old": "internal const string FormerPathPrefix = \"/pddczpl/ChatMCP/releases/\";",
+     "new": "internal const string FormerPathPrefix = \"/pddczpl/DatGold-CodingAgent/releases/\";"
     }
    ]
   },

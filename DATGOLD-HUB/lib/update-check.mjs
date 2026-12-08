@@ -1,7 +1,7 @@
 // The update notice: the Hub finds out that a newer release exists, whether its owner signed it, and the page says so. This module downloads nothing and runs nothing (the download is
 // lib/update-download.mjs, and only on the owner's click).
 //
-// Where the news comes from: one address, https://github.com/pddczpl/ChatMCP/releases/latest/download/RELEASE-MANIFEST.json. GitHub answers it with two redirects (github.com, then
+// Where the news comes from: one address, https://github.com/pddczpl/DatGold-CodingAgent/releases/latest/download/RELEASE-MANIFEST.json. GitHub answers it with two redirects (github.com, then
 // release-assets.githubusercontent.com) to the manifest of the Latest release that is NOT flagged as a pre-release, so a test build never reaches anyone. No REST API, no token.
 // A check is two chains of requests to GitHub: that manifest, and then its signature, RELEASE-MANIFEST.json.sig, at the address of the tag the manifest names (the manifest is verified
 // over its exact bytes, lib/release-signature.mjs). The tag address also keeps a manifest and a signature of two releases from mixing when another release becomes Latest in between.
@@ -32,8 +32,8 @@ import path from 'node:path';
 import { writeJson } from './runtime.mjs';
 import { SIGNATURE_ASSET, SIGNATURE_LIMITS, SignatureError, loadReleaseKeys, publicKeyFromSpki, verifyManifest } from './release-signature.mjs';
 
-export const FEED_URL = 'https://github.com/pddczpl/ChatMCP/releases/latest/download/RELEASE-MANIFEST.json';
-export const NOTES_URL_PREFIX = 'https://github.com/pddczpl/ChatMCP/releases/tag/v';
+export const FEED_URL = 'https://github.com/pddczpl/DatGold-CodingAgent/releases/latest/download/RELEASE-MANIFEST.json';
+export const NOTES_URL_PREFIX = 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v';
 export const FEED_HOSTS = Object.freeze(['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
 export const STATE_FILE = 'update-check.json';
 export const SETTINGS_FILE = 'update-settings.json';
@@ -166,7 +166,7 @@ export function checkedFeedUrl(value) {
 }
 
 /**
- * The address of a file of a release, made from the feed, a release version and a plain file name and from nothing else: https://github.com/pddczpl/ChatMCP/releases/download/v<version>/<name>
+ * The address of a file of a release, made from the feed, a release version and a plain file name and from nothing else: https://github.com/pddczpl/DatGold-CodingAgent/releases/download/v<version>/<name>
  * (the same path on the origin of a stand-in in a test). An address that a manifest, a saved file or a page carries is never used for it.
  */
 export function releaseAssetUrl(feed, version, name) {
@@ -175,7 +175,7 @@ export function releaseAssetUrl(feed, version, name) {
   if (!isReleaseVersion(version)) throw refused('the version is not a release x.y.z');
   if (typeof name !== 'string' || !ASSET_NAME.test(name)) throw refused('the name is not a plain file name');
   const origin = checked === FEED_URL ? 'https://github.com' : new URL(checked).origin;
-  return `${origin}/pddczpl/ChatMCP/releases/download/v${version}/${name}`;
+  return `${origin}/pddczpl/DatGold-CodingAgent/releases/download/v${version}/${name}`;
 }
 
 /**
@@ -268,7 +268,7 @@ export async function fetchManifest({ url = FEED_URL, ...options } = {}) {
 }
 
 /**
- * The manifest of a release by its TAG (https://github.com/pddczpl/ChatMCP/releases/download/v<version>/RELEASE-MANIFEST.json), which the download uses to look at the release again before it
+ * The manifest of a release by its TAG (https://github.com/pddczpl/DatGold-CodingAgent/releases/download/v<version>/RELEASE-MANIFEST.json), which the download uses to look at the release again before it
  * fetches anything: unlike the feed it is the file of that release whatever else has been published since. Resolves like fetchManifest.
  */
 export async function fetchReleaseManifest({ feed = FEED_URL, version, userAgent = 'DatGold', timeoutMs, maxRedirects } = {}) {

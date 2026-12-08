@@ -265,7 +265,7 @@ try {
   assert.equal(feed.requests.length, 0, 'a local file asks nothing');
   assert.equal(signed.command, uploadCommand({ tag: 'v3.11.0', signatureFile: signed.outFile }), 'and the command to upload it is made, not run');
   assert.ok(signed.command.startsWith(`gh release upload v3.11.0 "${signed.outFile}" --repo ${UPLOAD_REPOSITORY}`), signed.command);
-  assert.equal(UPLOAD_REPOSITORY, 'pddczpl/ChatMCP');
+  assert.equal(UPLOAD_REPOSITORY, 'pddczpl/DatGold-CodingAgent');
   assert.ok(!/--clobber/.test(signed.command), 'a signature that is already there is not replaced unless the owner adds --clobber');
 
   // a tag: the manifest is fetched, and the bytes that arrived are the bytes that are signed
@@ -398,7 +398,7 @@ try {
     assert.equal(signedRun.status, 0, signedRun.stderr + signedRun.stdout);
     assert.ok(!PEM_BODY.test(signedRun.stdout + signedRun.stderr) && body.every((line) => !(signedRun.stdout + signedRun.stderr).includes(line)), 'signing prints nothing of the private key');
     assert.equal(verify('sha256', crlfBom, { key: createPublicKey(createPrivateKey(privateText)), dsaEncoding: 'ieee-p1363' }, Buffer.from(JSON.parse(fs.readFileSync(out, 'utf8')).sig, 'base64')), true);
-    assert.match(signedRun.stdout, new RegExp(`gh release upload v3\\.11\\.0 "${out.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" --repo pddczpl/ChatMCP`), 'the upload command is printed');
+    assert.match(signedRun.stdout, new RegExp(`gh release upload v3\\.11\\.0 "${out.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" --repo pddczpl/DatGold-CodingAgent`), 'the upload command is printed');
     assert.match(signedRun.stdout, /nothing (?:was|has been) uploaded/i, 'and the output says that it did not run it');
     assert.match(signedRun.stdout, /--clobber/, 'with the way to replace a signature that is already there');
     assert.match(signedRun.stdout, /3\.11\.0/, 'it shows what it signed');

@@ -36,8 +36,8 @@ The same replay on the v3.9.0 trigger block (embedded in the test) gives **two**
 ## `scripts/ci-health.mjs`
 
 ```bash
-node scripts/ci-health.mjs --repo pddczpl/ChatMCP --workflow CI
-node scripts/ci-health.mjs --repo pddczpl/ChatMCP --since 2026-11-01 --json
+node scripts/ci-health.mjs --repo pddczpl/DatGold-CodingAgent --workflow CI
+node scripts/ci-health.mjs --repo pddczpl/DatGold-CodingAgent --since 2026-11-01 --json
 node scripts/ci-health.mjs --fixture DATGOLD-HUB/tests/fixtures/ci-health/gh-output.json
 ```
 
@@ -328,7 +328,7 @@ The limit, the rule of the split and the list of suites are as before. Branch pr
 **Refreshing the weights.** When the Windows shards drift apart by more than a couple of minutes (many suites added since the measurement, or a suite that became much slower), rebuild the file from runs of `main`:
 
 ```bash
-gh run download <run id> --repo pddczpl/ChatMCP --pattern 'hub-test-summary-windows-*' --dir weights-in   # one or more runs
+gh run download <run id> --repo pddczpl/DatGold-CodingAgent --pattern 'hub-test-summary-windows-*' --dir weights-in   # one or more runs
 node scripts/ci-shard-weights.mjs --from weights-in --out DATGOLD-HUB/tests/shard-weights.json --note "runs <ids> on main"
 ```
 

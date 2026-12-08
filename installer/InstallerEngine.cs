@@ -510,8 +510,8 @@ namespace ChatMCP.Installer
             key.SetValue("InstallLocation", installDir);
             key.SetValue("UninstallString", $"\"{uninstallerPath}\"");
             key.SetValue("DisplayIcon", $"{iconPath},0");
-            key.SetValue("URLInfoAbout", "https://github.com/pddczpl/ChatMCP");
-            key.SetValue("HelpLink", "https://github.com/pddczpl/ChatMCP/tree/main/docs");
+            key.SetValue("URLInfoAbout", "https://github.com/pddczpl/DatGold-CodingAgent");
+            key.SetValue("HelpLink", "https://github.com/pddczpl/DatGold-CodingAgent/tree/main/docs");
             key.SetValue("NoModify", 1, RegistryValueKind.DWord);
             key.SetValue("NoRepair", 1, RegistryValueKind.DWord);
         }

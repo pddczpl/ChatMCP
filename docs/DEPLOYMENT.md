@@ -8,7 +8,7 @@ Dùng [Windows Setup](WINDOWS-SETUP.md). Hub chỉ listen 127.0.0.1 (mặc đị
 
 ### Cập nhật
 
-Tải bản cài chính thức từ [GitHub Releases](https://github.com/pddczpl/ChatMCP/releases) hoặc cập nhật mã nguồn trong bản sao Git đã được kiểm tra, build lại UI rồi khởi động lại Hub.
+Tải bản cài chính thức từ [GitHub Releases](https://github.com/pddczpl/DatGold-CodingAgent/releases) hoặc cập nhật mã nguồn trong bản sao Git đã được kiểm tra, build lại UI rồi khởi động lại Hub.
 
 ## 2. Tự host bằng Docker Compose (VPS Linux)
 

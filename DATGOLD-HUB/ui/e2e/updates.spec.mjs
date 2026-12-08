@@ -111,7 +111,7 @@ test('the owner is asked once, a yes makes one look, the release is announced an
   // the link to the notes: GitHub's tag page of that release, opened outside the page (read, not clicked: it is the internet)
   const notes = page.getByTestId('update-notes');
   await expect(notes).toHaveText('Có gì mới');
-  await expect(notes).toHaveAttribute('href', `https://github.com/pddczpl/ChatMCP/releases/tag/v${NEXT_PATCH}`);
+  await expect(notes).toHaveAttribute('href', `https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v${NEXT_PATCH}`);
   await expect(notes).toHaveAttribute('target', '_blank');
   await expect(notes).toHaveAttribute('rel', 'noopener noreferrer');
   // inside the desktop shell the link may open nothing (the preview tab cannot show github.com): the address can always be copied
@@ -207,7 +207,7 @@ test('No: nothing is asked; "Check now" in Settings finds the release, a second 
   await expect(dialog.getByTestId('updates-check'), 'a second press is held back for the minute the Hub keeps').toBeDisabled();
   await expect(dialog.getByTestId('updates-wait')).toHaveText(/^Vừa kiểm tra xong\. Kiểm tra lại được sau \d+ giây\.$/);
   expect(feed.checks(), 'one look, made because the owner pressed the button').toBe(1);
-  await expect(dialog.getByTestId('updates-notes')).toHaveAttribute('href', `https://github.com/pddczpl/ChatMCP/releases/tag/v${NEXT_PATCH}`);
+  await expect(dialog.getByTestId('updates-notes')).toHaveAttribute('href', `https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v${NEXT_PATCH}`);
   await expect(dialog.getByTestId('updates-copy')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('settings-after.png'), animations: 'disabled' });
   await closeSettings(page);
@@ -264,7 +264,7 @@ test('Settings → Updates: a look the page hears of late does not leave "Check 
     const body = await response.json();
     await new Promise((resolve) => setTimeout(resolve, 400)); // the page hears of it a little after it opened: by then the minute (it ends 200 ms after `opened`) is over
     body.update = {
-      ...body.update, latest: PATCH_9, available: true, notesUrl: `https://github.com/pddczpl/ChatMCP/releases/tag/v${PATCH_9}`,
+      ...body.update, latest: PATCH_9, available: true, notesUrl: `https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v${PATCH_9}`,
       checkedAt: new Date(opened - 59_800).toISOString(), lastAttemptAt: new Date(opened - 59_800).toISOString(), manualCheckAfter: new Date(opened + 200).toISOString(),
     };
     await route.fulfill({ response, json: body });
@@ -759,7 +759,7 @@ test('after an update the page says which version it updated to, once, with its 
   await expect(page.getByTestId('update-applied-text')).toHaveText(`Đã cập nhật lên DatGold ${RUNNING}.`);
   const notes = page.getByTestId('update-applied-notes');
   await expect(notes).toHaveText('Có gì mới');
-  await expect(notes).toHaveAttribute('href', `https://github.com/pddczpl/ChatMCP/releases/tag/v${RUNNING}`);
+  await expect(notes).toHaveAttribute('href', `https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v${RUNNING}`);
   await expect(notes).toHaveAttribute('target', '_blank');
   await expect(notes).toHaveAttribute('rel', 'noopener noreferrer');
   expect(await fs.stat(resultFile(app)).catch(() => null), 'the Hub consumed the file when it read it').toBeNull();

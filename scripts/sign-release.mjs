@@ -7,7 +7,7 @@
 // the file you give with --manifest, checks that it is a release manifest of that tag, makes RELEASE-MANIFEST.json.sig with the key (ECDSA P-256, SHA-256, r||s) and checks the signature it made.
 //
 // What GitHub serves cannot vouch for itself: the signature exists for the day that someone who can write release files writes them. So the installer that the manifest lists is compared with the
-// installer of the Publish run, which you download from the run and not from the release (gh run download <run id> --repo pddczpl/ChatMCP --name <artifact>), and nothing is signed without it.
+// installer of the Publish run, which you download from the run and not from the release (gh run download <run id> --repo pddczpl/DatGold-CodingAgent --name <artifact>), and nothing is signed without it.
 //
 //   --tag v3.11.0           the release (required)
 //   --key <file>            the private key (or DATGOLD_RELEASE_KEY in the environment); outside every Git work tree. A passphrase comes from DATGOLD_RELEASE_KEY_PASSPHRASE.

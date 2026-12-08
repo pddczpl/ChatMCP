@@ -142,7 +142,7 @@ internal sealed class SmokeWindow : Form
         // A release page of the project goes to the SYSTEM browser and not to the preview tab (that is what "What's new" is), but only when a PERSON asked for it: script that runs in the page
         // (window.open, or a click that code makes) with no user activation in the last few seconds is not a person's request, and a program on the page must not be able to start the browser of the person
         // on its own. A look-alike address is not on the list and keeps the old road, to the page.
-        const string notes = "https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.2";
+        const string notes = "https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.2";
         // a link made the way the page makes its own (target=_blank, rel=noopener noreferrer), laid out where a mouse can reach it; `then` is what is done to it at once
         string LinkTo(string address, string then) => "(() => { const a = document.createElement('a'); a.id = 'chatmcp-smoke-link'; a.href = " + JsonSerializer.Serialize(address) + "; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'notes'; a.style.cssText = 'position:fixed;left:20px;top:20px;width:200px;height:40px;display:block;z-index:2147483647;background:#fff;color:#000'; document.body.append(a); " + then + " return true; })()";
         // Script WITHOUT a user gesture. ExecuteScriptAsync is not one: WebView2 runs it as if a person had acted, and the page keeps that user activation for about five seconds (a DevTools
@@ -172,7 +172,7 @@ internal sealed class SmokeWindow : Form
         if (int.Parse(await browser.CoreWebView2.ExecuteScriptAsync("window.__opened.length")) != 3)
             throw new InvalidOperationException("A release page was also forwarded to the preview tab.");
         passed.Add("and is not forwarded to the preview tab as well");
-        var lookalike = "https://github.com.evil.example/pddczpl/ChatMCP/releases/tag/v3.10.2";
+        var lookalike = "https://github.com.evil.example/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.2";
         await Evaluate("window.open(" + JsonSerializer.Serialize(lookalike) + ", '_blank'); true", userGesture: true);
         await WaitFor("window.__opened.length === 4", "a look-alike address is forwarded to the page as before, also when a person asked");
         if (externalOpened.Count != 2) throw new InvalidOperationException("A look-alike address reached the system browser: " + string.Join(" | ", externalOpened));

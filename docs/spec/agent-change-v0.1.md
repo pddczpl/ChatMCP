@@ -16,6 +16,11 @@ made to a workspace, and what is known about each acceptance criterion of the ta
 **Version 0.1 is a first draft.** The predicate is versioned by its `predicateType`; its fields will change after outside feedback, and a
 changed predicate gets a new version and a new type URL. Nothing here is final.
 
+**The address in the identifiers.** The repository was renamed to `pddczpl/DatGold-CodingAgent` on 2026-12-09 (the repository is
+https://github.com/pddczpl/DatGold-CodingAgent). The `predicateType` and the schema `$id` above are identifiers of version 0.1 and keep the
+address they were published with, which GitHub redirects to these files; packs already made carry them. A next version takes a type URL under
+the new address ([NAMING.md](../NAMING.md)).
+
 **Who builds one.** `chatmcp verify pack` and `exec` ([PROOF-CLI.md](../PROOF-CLI.md)) and the Hub at the end of a run ([PROOF-HUB-API.md](../PROOF-HUB-API.md), pod-33). pod-30 renders a pack as
 Markdown and HTML, pod-32 verifies one (check and reproduce; the pack file that carries a statement
 with the patch, the ledger and the acceptance file it names is described in [PROOF-CLI.md](../PROOF-CLI.md), "The pack file"), and pod-31 derives the cost per verified criterion from `cost` and the criteria's statuses when a report is made ([PROOF-RENDER.md](../PROOF-RENDER.md#cost-per-verified-criterion)): v0.1 holds no field for it.

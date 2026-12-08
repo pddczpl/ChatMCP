@@ -45,7 +45,7 @@ This extension CANNOT be automatically enabled by the DatGold installer.
 For browser security reasons YOU choose Load unpacked and approve permissions.
 The extension contains no ChatGPT account password or browser cookies.
 
-Project: https://github.com/pddczpl/ChatMCP
+Project: https://github.com/pddczpl/DatGold-CodingAgent
 
 URL RECOVERY AND TRANSPORT SWITCH
 - Changing Model API / ChatGPT Web applies to the NEXT message even in an existing local DatGold conversation. The old model history remains stored; the new backend receives a bounded context handoff and has its own model session.

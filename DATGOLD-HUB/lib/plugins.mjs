@@ -512,7 +512,7 @@ export const KNOWN_SKILL_SOURCES = Object.freeze([
   {
     id: 'github-chatmcp',
     name: 'DatGold project skills',
-    url: 'https://github.com/pddczpl/ChatMCP',
+    url: 'https://github.com/pddczpl/DatGold-CodingAgent',
   },
   {
     id: 'agentskills-io',

@@ -9,7 +9,7 @@
 //      installer, its size and its SHA-256 come from that manifest and from nothing else (not from the page, not from a saved file, not from the body of the request, which holds the version and no more);
 //   2. the platform (the installer is a Windows program) and the version (strictly greater than the one that runs);
 //   3. the room on the disk: twice the size (setup stages its payload inside the install folder), looked at before the first byte;
-//   4. the bytes: a GET on the address this module makes from the version and the name (https://github.com/pddczpl/ChatMCP/releases/download/v<version>/<name>), redirects by hand (3 at most, https and the
+//   4. the bytes: a GET on the address this module makes from the version and the name (https://github.com/pddczpl/DatGold-CodingAgent/releases/download/v<version>/<name>), redirects by hand (3 at most, https and the
 //      default port, only github.com, release-assets.githubusercontent.com and objects.githubusercontent.com), streamed to <data>/updates/<version>/<name>.part with an incremental SHA-256 and NEVER held in
 //      memory, with an idle limit of 60 s per stretch of silence instead of a deadline for all of it; the count must equal the manifest's (a short body and a long one both fail), then the hash, then fsync and
 //      an atomic rename;

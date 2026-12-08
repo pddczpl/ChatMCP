@@ -1,6 +1,6 @@
 # DatGold Desktop — Windows build and release guide
 
-Hướng dẫn phát hành DatGold Studio trên **Windows 10/11 x64** từ mã nguồn đã được review. Đây là tài liệu dành cho maintainer; người dùng cuối tải bản cài tại [GitHub Releases](https://github.com/pddczpl/ChatMCP/releases).
+Hướng dẫn phát hành DatGold Studio trên **Windows 10/11 x64** từ mã nguồn đã được review. Đây là tài liệu dành cho maintainer; người dùng cuối tải bản cài tại [GitHub Releases](https://github.com/pddczpl/DatGold-CodingAgent/releases).
 
 ## Tổng quan
 
@@ -108,7 +108,7 @@ Tag và GitHub Release không được tạo bằng tay. Chỉ có một workflo
 Workflow không ký. Chữ ký `RELEASE-MANIFEST.json.sig` (ECDSA P-256 trên đúng các byte của manifest đã phát hành) do chủ dự án thêm sau đó, bằng tay và ngoại tuyến, với khóa riêng không nằm trong thư mục Git nào:
 
 ~~~powershell
-gh run download <run id> --repo pddczpl/ChatMCP --name <artifact *-Windows-and-Companion của lần chạy> --dir <thư mục tạm>
+gh run download <run id> --repo pddczpl/DatGold-CodingAgent --name <artifact *-Windows-and-Companion của lần chạy> --dir <thư mục tạm>
 node .\scripts\sign-release.mjs --tag vX.Y.Z --key <tệp khóa riêng> --installer <thư mục tạm>\DatGoldSetup.exe
 ~~~
 
@@ -117,8 +117,8 @@ node .\scripts\sign-release.mjs --tag vX.Y.Z --key <tệp khóa riêng> --instal
 ## 6. Chạy development từ source
 
 ~~~powershell
-git clone https://github.com/pddczpl/ChatMCP.git
-cd ChatMCP
+git clone https://github.com/pddczpl/DatGold-CodingAgent.git
+cd DatGold-CodingAgent
 npm ci --prefix .\DATGOLD-HUB\ui
 npm run build --prefix .\DATGOLD-HUB\ui
 .\START-CHATMCP-DESKTOP.cmd

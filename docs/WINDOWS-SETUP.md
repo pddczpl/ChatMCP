@@ -16,8 +16,8 @@ Hub mặc định chạy trên **127.0.0.1:3007** dưới tài khoản Windows h
 ## 2. Lấy mã nguồn
 
 ~~~powershell
-git clone https://github.com/pddczpl/ChatMCP.git
-cd ChatMCP
+git clone https://github.com/pddczpl/DatGold-CodingAgent.git
+cd DatGold-CodingAgent
 npm ci --prefix .\DATGOLD-HUB\ui
 npm run build --prefix .\DATGOLD-HUB\ui
 ~~~
