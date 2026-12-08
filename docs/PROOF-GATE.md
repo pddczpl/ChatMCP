@@ -229,7 +229,7 @@ everything; it holds the lock of the gate's baselines meanwhile, so a run that h
 
 - Two chats on one checkout (a plain folder) can run their checks at the same time; the check runner does not coordinate two runners. A tree
   that changes under a run makes the result `unproven`, never a pass.
-- The page shows the notice and the missing evidence. It has no view of the criteria yet (the Proof tab is pod-34), and the header's
+- The page shows the notice and the missing evidence. The criteria of the pack are in the Proof tab (pod-34, [PROOF-HUB-API.md](PROOF-HUB-API.md#the-proof-tab)); the header's
   "unverified" row does not know `failed`.
 - A task saved before pod-23 has no `proofGate`.
 

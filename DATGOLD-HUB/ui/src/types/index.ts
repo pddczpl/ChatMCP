@@ -581,6 +581,23 @@ export interface ToolCall {
 /** Whether the receipts a plan asks for are fresh on the final tree (pod-18, docs/PROOF-RECEIPTS.md); unknown is never fresh. */
 export type ReceiptsFreshness = 'fresh' | 'unknown' | 'stale' | 'missing' | 'not_applicable';
 
+/**
+ * What a task says of the proof pack of its last run (P5 pod-33, docs/PROOF-HUB-API.md "What a task says"). The list of tasks has status, reason, run and verdict
+ * only; null for a task of an older Hub, one that has not run and one of the Companion.
+ */
+export interface TaskProof {
+  status: 'ready' | 'building' | 'none';
+  reason: string | null;
+  run: number;
+  at?: string | null;
+  digest?: string | null;
+  verdict?: string | null;
+  counts?: Record<string, number> | null;
+  checksModified?: boolean | null;
+  coverage?: 'task' | 'baseline' | null;
+  earlier?: { run: number; at: string; digest: string; verdict: string } | null;
+}
+
 export interface Task {
   id: string;
   effectiveProfile?: {id:string;name:string;revision?:string|null;provider:string;protocol:string;model:string;endpointOrigin:string;credentialSource:string}|null;
@@ -596,6 +613,8 @@ export interface Task {
   objectiveReceipts?: Array<{receiptId:string;kind:'inspect'|'edit'|'verify'|'review';step:number;path?:string;freshness?:'fresh'}>;
   /** All receipts by the tree they were made on: fresh, stale (the files changed after them), unknown (no tree to compare with, e.g. a task from an older version); `tree` says whether the Hub knows the current tree. */
   receiptFreshness?: {tree:boolean;fresh:number;stale:number;unknown:number};
+  /** The proof pack of the last run (the Proof tab). */
+  proof?: TaskProof | null;
   prompt?: string;
   branch?: string | null;
   worktree?: string | null;
