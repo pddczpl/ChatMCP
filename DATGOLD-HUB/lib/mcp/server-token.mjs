@@ -5,7 +5,8 @@
 // Windows DPAPI, else AES-GCM with the data folder's master key), from which the connection kit (P6 ext-20) can show it to the owner. The
 // token itself is never written in clear and never logged. A presented token is hashed and the two digests are compared with
 // timingSafeEqual, so the comparison takes the same time whatever the candidate is. rotate() makes a new token and the old one is refused
-// from the next request on.
+// from the next request on. revoke() (ext-20, the connection kit) removes it: no token works until rotate() makes a new one, which the Hub's
+// next start also does (a new token nobody has seen). The file then keeps the scope and when the token was revoked, and no digest.
 //
 // The token has a scope (P6 ext-19, lib/mcp/server-scope.mjs): the tool profiles a client that presents it may call. A new token has
 // verify alone; setScope() is the owner's choice (the connection kit of ext-20 offers it) and rotate() keeps it. A file of ext-17 has no
@@ -44,6 +45,12 @@ export class McpServerTokenStore {
       return;
     }
     if (data === null) return;
+    // A revoked token (revoke()): no digest, the scope kept for the next token.
+    if (data?.version === 1 && data.sha256 === undefined && data.sealed === undefined && typeof data.revokedAt === 'string') {
+      if (data.scope !== undefined) this.#scope = scopeOrNone(data.scope);
+      this.log('MCP server: the access token was revoked; a new one will be made.');
+      return;
+    }
     if (data?.version !== 1 || typeof data.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(data.sha256) || typeof data.sealed !== 'string' || !data.sealed) {
       this.log(`MCP server: ${MCP_TOKEN_FILE} holds no usable token; a new token will be made.`);
       return;
@@ -58,6 +65,17 @@ export class McpServerTokenStore {
   }
 
   status() { return Object.freeze({ configured: this.#hash !== null, createdAt: this.#createdAt, scope: this.#scope }); }
+
+  /** Removes the token (file first, then memory): every request is refused from the next one on, until rotate() makes a new token. The scope stays. */
+  async revoke() {
+    const write = this.#writes.catch(() => {}).then(async () => {
+      await writeJson(this.file, { version: 1, revokedAt: new Date().toISOString(), scope: [...this.#scope] });
+      this.#hash = null; this.#sealed = null; this.#createdAt = null;
+      return true;
+    });
+    this.#writes = write;
+    return write;
+  }
 
   /** The profiles the token allows now (frozen; empty when the file held a scope that is not a valid one). */
   scope() { return this.#scope; }

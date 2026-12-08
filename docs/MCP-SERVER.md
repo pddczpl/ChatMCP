@@ -1,4 +1,4 @@
-# MCP server for local clients (roadmap P6, ext-17, ext-18 and ext-19)
+# MCP server for local clients (roadmap P6, ext-17 to ext-20)
 
 The Hub can serve the Model Context Protocol to MCP clients on the same computer (Claude Code, Codex, Claude Desktop). This document
 describes **the listener's core**, plan task ext-17 (where it listens, how it is turned on, the gate every request passes, the token),
@@ -6,7 +6,10 @@ describes **the listener's core**, plan task ext-17 (where it listens, how it is
 the approvals in the dashboard, without colliding with the primary agent's task, and **the tool profiles**, plan task ext-19: the scope
 of the token decides which tools a client may call. **A new token has the verify profile alone** (the project's checks and Git's view of
 the work); read and write are opt-in. `hub_status` says that the server runs, which version it is, the token's scope and the tools it
-allows, and reads no workspace. The connection kit and the stdio bridge (ext-20) and conformance with real clients (ext-21) come later.
+allows, and reads no workspace. **The connection kit**, plan task ext-20, is the "Connect clients" panel of the MCP tab and its routes
+(the switch, the token on the owner's click, rotate, revoke, the scope, the snippets for Codex, Claude Code and Claude Desktop), with
+**the stdio bridge** `node hub.mjs --mcp-stdio` for clients that start a local server as a process. Conformance with real clients
+(ext-21) comes later.
 
 Threat model: [Surface 11](THREAT-MODEL.md#surface-11-the-hubs-mcp-server-for-local-clients). The client side of MCP (the Hub calling other
 servers) is [MCP-CLIENT.md](MCP-CLIENT.md).
@@ -28,7 +31,7 @@ Three places, strongest first, like the switch of project instructions:
 1. the environment of the Hub: `CHATMCP_MCP_SERVER=on` (`1`, `true`, `yes`, `enabled`) or `=off` (`0`, `false`, `no`, `disabled`); any other
    value decides nothing. `CHATMCP_MCP_SERVER_PORT=<port>` sets the port the same way;
 2. the saved choice in `<data folder>/mcp-server.json`: `{"version": 1, "enabled": true, "port": 3008}` (`McpServerSettingStore.set`
-   writes it; no page offers the switch yet, ext-20 adds it). A change takes effect at the next start of the Hub;
+   writes it; the switch of the connection kit, POST `/api/mcp/kit/setting`, calls it). A change takes effect at the next start of the Hub;
 3. the default: off, port 3008.
 
 A port must be `0` or `1024..65535`, not `3006` and not the dashboard's port. When the switch is off nothing listens and no token is made.
@@ -42,7 +45,8 @@ Every outcome is one line of the Hub's log, beginning `MCP server:`.
 | `failed` | `mcp_server_port_invalid`, `mcp_server_port_in_use`, `mcp_server_listen_failed`, `mcp_server_token_failed` | the port cannot be used or is taken; the token cannot be made or read |
 | `closed` | | the Hub stopped it |
 
-None of these stops the Hub. The status is on `manager.mcpServer.status()`; no route reports it yet.
+None of these stops the Hub. The status is on `manager.mcpServer.status()`; GET `/api/mcp/kit` reports it to the dashboard and
+`<data folder>/run/mcp-endpoint.json` to the stdio bridge (ext-20, [below](#the-stdio-bridge-ext-20)).
 
 ## The gate
 
@@ -77,17 +81,21 @@ refusals therefore adds at most one line per status and one summary per minute.
   master key). The token is never written in clear and never logged; the Hub registers it with its log redactor.
 - A presented token is hashed and the two 32-byte digests are compared with `timingSafeEqual`.
 - The token is made the first time the server starts with the switch on. `reveal()` unseals it (and checks it against the digest) for the
-  connection kit of ext-20; `rotate()` makes a new one and the old one is refused from the next request on. No page shows or rotates it yet.
+  connection kit; `rotate()` makes a new one and the old one is refused from the next request on. `revoke()` (ext-20) writes
+  `{version: 1, revokedAt, scope}` (no digest, no sealed copy) and forgets the token: every request is refused until `rotate()` makes a new
+  one, or until the next start of the Hub, which then makes a token nobody has seen (the log says `the access token was revoked; a new one
+  will be made`). The scope stays. The connection kit offers all three.
 - A damaged token file is no token: the next start makes a new one (every client then needs the new token).
 - Like the session file of the dashboard, the token file is readable by any program of the owner's account (the threat model's same-user
   limit, RR-1). All clients share the one token and the one authorized bucket (RR-43): the host tells them apart by the name each gives
-  itself, which authenticates nothing; a token per client is ext-20.
+  itself, which authenticates nothing. A token per client was planned with ext-20 and is **not** done: the connection kit manages the one
+  token (a follow-up).
 - The token has a **scope** (ext-19): the list of tool profiles it allows, kept in the same file (`"scope": ["verify"]`). A new token has
   `verify` alone; `McpServerTokenStore.setScope()` (and `startHubMcpServer().setScope()`) is the owner's choice and applies from the next
   request on; `rotate()` keeps it. A file of ext-17 has no scope and means `verify`; a scope in the file that is not a valid one is **no
-  profile at all** (fail closed: only `hub_status` is listed) and the Hub logs it. No page sets the scope yet: the connection kit of ext-20
-  offers it. The scope reaches the SDK as the request's `authInfo` (`{token: "(verified)", clientId: "datgold-mcp-token", scopes}`): never
-  the token itself.
+  profile at all** (fail closed: only `hub_status` is listed) and the Hub logs it. The connection kit sets it (POST `/api/mcp/kit/scope`).
+  The scope reaches the SDK as the request's `authInfo` (`{token: "(verified)", clientId: "datgold-mcp-token", scopes}`): never the token
+  itself.
 
 ## Tools: an injected provider
 
@@ -187,6 +195,103 @@ table restates what a tool does. Each tool is in exactly one profile.
   (`mcp_scope_refused`, the host is not called), and the host asks once more after the owner's answer. A call that has passed runs to its
   end, and a background check keeps running when the scope changes; its status is out of reach from a scope without verify.
 
+## The connection kit (ext-20)
+
+The "Connect clients" panel at the end of the MCP tab (`ui/src/components/inspector/ConnectClientsPanel.tsx`, the snippets in
+`ui/src/lib/mcp-kit.ts`) and its routes (`McpKitApi`, `lib/mcp/kit-api.mjs`). Every route is behind the dashboard's bearer, and every POST
+behind its Origin, page marker and CSRF token, like the Hub's other settings.
+
+| Route | Answer |
+|---|---|
+| GET `/api/mcp/kit` | `server` (`state`, `code`, `url`, `port`: the listener as it runs), `setting` (`enabled`, `source`, `port`, `portSource`, the two variable names, `restartNeeded`: the saved switch or a fixed port differs from what runs), `token` (`configured`, `createdAt`, `scope`; `null` while no server runs), `profiles` (the tool names of each profile) and `kit`, the facts of the snippets: `serverName` `datgold`, `url` (the listener's, else the one the setting names, else `null`), `portChangesAtStart` (port 0), `node` (the Node that runs this Hub), `hub` (this `hub.mjs`), `stateDir` (the data folder) and the two token variables. **Never the token** |
+| POST `/api/mcp/kit/reveal` | `{token}`: the one answer that carries it, on the owner's click. The log says `the access token was shown on the owner's page (Connect clients)`, without the token. 404 `mcp_server_no_token` after a revocation |
+| POST `/api/mcp/kit/rotate` | `{rotated: true, token: <status>}`: a new token, which the answer does not carry (the page asks `reveal` when the owner wants it); the old one is refused from the next request on. Logged |
+| POST `/api/mcp/kit/revoke` | `{revoked: true, token: <status>}`: `revoke()` of [the token](#the-token). Logged |
+| POST `/api/mcp/kit/scope` | `{scope}` in, the normalized scope out; applies from the next request on, also to a client already connected. 400 for the codes of [Scope names](#tool-profiles-ext-19) |
+| POST `/api/mcp/kit/setting` | `{enabled, port?}`: saved for the next start (`mcp-server.json`), logged. 409 `mcp_server_env` while `CHATMCP_MCP_SERVER` decides; 400 `mcp_server_setting_invalid`, `mcp_server_port_invalid` |
+
+The token routes answer 409 `mcp_server_off` while no server runs (there is no token store then). The panel shows the state, the switch
+(locked while the variable decides) and a restart notice; the token masked (`dgmcp_` and 16 dots) until **Show**, which fetches it into the
+component's state only (never the query cache) and **Hide**, Rotate and Revoke drop; Rotate and Revoke behind a confirmation; after a
+revocation, **Make a new token** (a rotation); the three profiles as checkboxes with their tools (the last one ticked cannot be unticked:
+the Hub refuses an empty scope); and four snippets. A snippet that holds the token cannot be copied while it is masked, and the mask is no
+token (the bridge refuses it as malformed), so a pasted mask fails loudly.
+
+| Snippet | Text (for port 3008) | Holds the token |
+|---|---|---|
+| The token for the account (PowerShell) | `$env:CHATMCP_MCP_TOKEN = '<token>'` and `[Environment]::SetEnvironmentVariable('CHATMCP_MCP_TOKEN', $env:CHATMCP_MCP_TOKEN, 'User')`: this window and every program the account starts later | yes |
+| Codex | `codex mcp add datgold --url http://127.0.0.1:3008/mcp --bearer-token-env-var CHATMCP_MCP_TOKEN`, the shape of codex-cli 0.162.1: Codex reads the variable at each start | no |
+| Claude Code | `claude mcp add --transport http datgold http://127.0.0.1:3008/mcp --header "Authorization: Bearer $env:CHATMCP_MCP_TOKEN"`. **The syntax was not checked**: the claude CLI is not installed where this was built, and the panel says so. PowerShell puts the token into the command when it runs | no |
+| Claude Desktop | `claude_desktop_config.json`: `{"mcpServers": {"datgold": {"command": "<node>", "args": ["<hub.mjs>", "--mcp-stdio", "--state-dir", "<data folder>"], "env": {"CHATMCP_MCP_TOKEN": "<token>"}}}}`, the [stdio bridge](#the-stdio-bridge-ext-20). Instead of `env`: `"--token-file", "<file>"` in `args` ([the token file](#the-token-file)) | yes |
+
+The server is named `datgold` in the clients (what a person reads there: [NAMING.md](NAMING.md)); the variables keep the old prefix like
+every `CHATMCP_*` name. With port 0 the address changes at each start: the panel warns that the Codex and Claude Code commands then break
+at the next restart, while Claude Desktop through the bridge does not (the bridge reads the port at each message). A rotation makes every
+snippet that holds the token stale: run the PowerShell snippet again and paste the new Claude Desktop block.
+
+## The stdio bridge (ext-20)
+
+Claude Desktop, and any client that starts a local MCP server as a process, speaks JSON-RPC lines on stdin and stdout.
+`node hub.mjs --mcp-stdio [--state-dir <data folder>] [--token-file <file>]` (`lib/mcp/stdio-bridge.mjs`) relays each line to the
+Streamable HTTP listener of the Hub that **already runs** for that data folder, through the SDK's own HTTP client transport (which derives
+the protocol headers of each message), and writes back what the Hub answers. It starts no Hub, opens no port and writes no file: `main()`
+runs it before anything of a Hub's start, and the process ends when stdin ends.
+
+- **The command line.** `--mcp-stdio` takes `--state-dir` and `--token-file` only (`--port`, `--project` and the other options of a Hub
+  are refused); `--token-file` without it is refused. An argument that holds `dgmcp_` in any case is refused before anything runs, and
+  the refusal does not repeat it: the token never goes on a command line, which other programs of the machine can read.
+- **The token**, in this order: `--token-file`, `CHATMCP_MCP_TOKEN` (white space around it dropped), `CHATMCP_MCP_TOKEN_FILE`. It must be
+  `dgmcp_` and 43 base64url characters; anything else is `mcp_token_invalid`, and the message never repeats it. No token is
+  `mcp_token_missing`, which says where to find one. The token goes only into the `Authorization` header of requests to `127.0.0.1`. The
+  Hub removes `CHATMCP_MCP_TOKEN` from its own environment at start (beside its per-launch secret), so an owner who sets it for the whole
+  account does not hand it to the Hub's agents, checks and terminals.
+- **Where the Hub is.** The Hub writes `<data folder>/run/mcp-endpoint.json` (`lib/mcp/server-endpoint.mjs`) once its MCP server's start
+  has settled, also when it is off: `{version: 1, app, pid, state, port?, code?, nonce, writtenAt}`, no secret, in the owner-only `run`
+  folder of the session file, written beside itself and moved into place. Its stop removes it, only while the file is still its own (pid
+  and nonce): a newer Hub's file stays. The Hub answers on the dashboard a moment before it has published the file; a bridge started in
+  that moment says the Hub is not running.
+- **Before the token is sent.** A file a killed Hub left names a port another program may hold by now. So the process that the file names
+  must be the one that listens on its port (`listenerPid` of `lib/port-listener.mjs`: `netstat -ano` on Windows, `/proc` on Linux): checked
+  once per connection, and again whenever the file changes (another nonce) or its process no longer runs (`process.kill(pid, 0)`; EPERM
+  counts as running). The file is read again for every message, so the switch turned off or a restarted Hub is seen at once.
+- **Lines.** One message per line, LF or CRLF, split anywhere. A line that is not JSON is answered `-32700`; a batch, or a value that is
+  no JSON-RPC 2.0 message, `-32600`; a line longer than 4 MiB (the Hub takes at most 1 MiB) is dropped without being kept in memory and
+  answered `-32600` with `data.code: "message_too_large"`. stdout carries JSON-RPC only.
+- **Refusals** reach the client as JSON-RPC errors `-32000` with `data.code`, in plain words, and once per kind as one stderr line that
+  starts `DatGold MCP bridge: `. A request id still in flight is `duplicate_request_id`. A `notifications/cancelled` aborts the request's
+  POST and is not sent on (in stateless HTTP the POST is the request); a cancelled request is never answered, and one cancelled while the
+  bridge still connects is never sent. A 2025 client's `initialize` sets the negotiated version on every later request.
+
+| `data.code` | When |
+|---|---|
+| `hub_not_running` | no endpoint file, nothing listens on its port (a file a stopped Hub left), or the Hub stopped answering (the next message connects again) |
+| `mcp_server_off` | the Hub runs with its MCP server off |
+| `mcp_server_failed` | the server is `unavailable`, `failed` or `closed` (its code is in the message) |
+| `mcp_endpoint_mismatch` | another program listens on the port: nothing is sent to it |
+| `mcp_listener_unknown` | who listens cannot be found out: nothing is sent |
+| `mcp_token_missing`, `mcp_token_invalid`, `mcp_token_file_open`, `mcp_token_file_unreadable`, `mcp_token_file_acl_unknown` | the token, [above](#the-stdio-bridge-ext-20) and [below](#the-token-file) |
+| `mcp_token_refused` | HTTP 401: the token is wrong, rotated or revoked. The connection is dropped and the token read again for the next message |
+| `mcp_scope_refused` | HTTP 403 `insufficient_scope`: the message names the profile the call needs |
+| `mcp_forbidden`, `mcp_request_too_large`, `mcp_rate_limited`, `mcp_http_error` | 403, 413, 429, another status. The server's own text is never passed on |
+| `bridge_error` | anything else, with the error's code |
+
+## The token file
+
+`--token-file <file>` or `CHATMCP_MCP_TOKEN_FILE=<file>`: at most 4 KiB, the token alone (a BOM and the line end are dropped). The file
+must be readable by the owner's account only, or it is not used (`mcp_token_file_open`, which names who else can read it): on Windows every
+allowed entry of its DACL (`icacls /save`, the check of the session folder) must be the current user's SID (`LA` for the built-in
+Administrator); a new file in the profile also allows SYSTEM and the Administrators, so it is refused until its inheritance is removed. On
+Linux and macOS, owned by the user with no permission for the group or the others. One way to make it on Windows (tried on Windows 11 with
+a fake token: the bridge takes the file, and refuses the same file without the `icacls` line):
+
+```powershell
+$file = Join-Path $env:USERPROFILE 'datgold-mcp-token.txt'
+Set-Content -LiteralPath $file -Value '<token>' -NoNewline -Encoding ascii
+icacls $file /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):F"
+```
+
+On Linux and macOS, `(umask 077; printf '%s' '<token>' > ~/.datgold-mcp-token)` (not run here; the suite checks mode 0600 and 0644 files).
+
 ## The SDK
 
 The server SDK `@modelcontextprotocol/server` 2.4.0 and its Node HTTP adapter `@modelcontextprotocol/node` 2.1.2 (which brings `hono` 4.13.19
@@ -247,17 +352,41 @@ and a read-only tool the gate does not see as a read; two real `hub.mjs` runs (v
 denied; the token's scope changed to verify + read: `read_file` works, `write_file` is 403 and the file is unchanged). Mutation list:
 `tests/mutation/mcp-profiles.json`.
 
+`tests/verify-mcp-stdio-bridge.mjs` (the bridge and the kit): the command line (also a real `node hub.mjs` that refuses a token in its
+arguments and makes no data folder); the token's order of sources, malformed and missing tokens never repeated, a file over 4 KiB, a folder,
+a token file another account can read on the real file system of the platform, and the owner-only rule entry by entry (Windows principals,
+POSIX owner and bits); `revoke()` of the token store and the next start; the endpoint file (written, read back, removed only by its own
+Hub, ten damaged files) and what the bridge makes of it, with `listenerPid` injected; `processAlive`; the relay on pipes with a transport
+that stands in for the SDK's (answers, notifications, the 2025 version, lines, limits, cancellation before and after the send, duplicate
+ids, the refusals and what they reset, the port's owner asked once per connection and again when the Hub's process is gone). With a real
+`hub.mjs` (the switch on, `CHATMCP_MCP_TOKEN` in its environment) and `node hub.mjs --mcp-stdio` spawned by the SDK's v2 stdio client:
+a 2026-07-28 and a 2025 client list the 12 tools and call `hub_status`; a write is `mcp_scope_refused` and the file is unchanged; a check
+denied in the dashboard is `permission_denied`; a check allowed runs a test that passes only if `CHATMCP_MCP_TOKEN` is absent from its
+environment, and a terminal of the Hub says it does not have it either (the runner of a check drops every name like a token anyway; the
+terminal gets the Hub's environment as it is, so only the Hub's removal keeps it out); nothing runs below the bridge but the `conhost.exe` Windows gives a console program, and it listens on no port; a wrong token,
+no token, a token file; the kit routes (no token in the status, reveal, the scope applied to a connected client, rotate and revoke refusing
+the old token, the log lines); another program on the port named by a stale file receives no request; the Hub stopped and a file it left;
+a Hub with the server off, turned on through the kit, and relayed to after a restart; no token in any argument or output (bridges, clients,
+Hub logs). `ui/tests/mcp-kit.test.mjs` covers the snippets and the panel's states. Mutation list: `tests/mutation/mcp-stdio-bridge.json`.
+
 ## Not verified here
 
-- No real client (Claude Code, Codex, Claude Desktop) has connected: that is ext-20 (connection kit) and ext-21 (interop), with the owner.
-  The names those clients give themselves, and so their tags, are not known yet.
+- No real client (Claude Code, Codex, Claude Desktop) has connected, also not in ext-20: what was tried is the SDK's own v2 clients, over
+  HTTP and through the stdio bridge. The Codex command follows the shape of codex-cli 0.162.1 as given to this task and was not run; the
+  Claude Code command's syntax is not checked (the CLI is not installed here; the panel says so); the Claude Desktop block follows the
+  `mcpServers` format of `claude_desktop_config.json` and was not loaded by Claude Desktop. That is ext-21, with the owner. The names those
+  clients give themselves, and so their tags, are not known yet.
+- The panel was rendered by the unit test (static markup) and built into `web/dist`; it was not clicked in the desktop app.
+- The token per client (RR-43) is not done: one token for all clients.
+- The bridge's process tree and ports were checked on Windows (netstat, Win32_Process); the Linux branch of the suite (`/proc`) runs in CI
+  only.
 - The host's single-writer check runs before the question and again after the answer; the milliseconds between that second check and the
   write are not covered: the primary agent does not ask the host, and the host writes no lock file into the workspace. An agent task in
   another worktree counts as busy too.
 - The approval card with the tag was rendered by the unit test only, not seen in the desktop app.
 - No timing measurement of the token comparison.
 - The profiles were tried with the SDK's own v2 client and raw requests only: how Claude Code, Codex and Claude Desktop show a 403
-  `insufficient_scope` (a step-up prompt, an error) is not known (ext-21). The scope cannot be set from a page yet (ext-20).
+  `insufficient_scope` (a step-up prompt, an error) is not known (ext-21). Through the bridge it is a JSON-RPC error `mcp_scope_refused`.
 - `test_run` runs in the foreground and may take up to 600 s, longer than a tunnel's 120 s: a client behind a tunnel should use
   `tasks_run`. `python -m pytest` and `dotnet test` through `tasks_run` were not run here (only `node --test`).
 - The scope challenge relies on the SDK's `resolveScopeChallenge` of `McpServer` (2.4.0, pinned); a later SDK without it makes every

@@ -62,7 +62,7 @@ export function createTicketBook({ now = Date.now, ttlMs = TICKET_TTL_MS, limit 
   };
 }
 
-function windowsUserSid() {
+export function windowsUserSid() {
   const out = execFileSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'whoami.exe'), ['/user', '/fo', 'csv', '/nh'],
     { encoding: 'utf8', windowsHide: true, timeout: 15_000 });
   const sid = /"(S-1-[0-9-]+)"\s*$/m.exec(out)?.[1];
@@ -75,8 +75,8 @@ function windowsUserSid() {
 // administrator who started the Hub from an elevated shell). /inheritance:r does not touch explicit entries.
 const EXTRA_PRINCIPALS = Object.freeze(['S-1-5-18', 'S-1-5-32-544', 'S-1-5-32-545', 'S-1-5-11', 'S-1-1-0', 'S-1-3-0', 'S-1-5-4']);
 
-/** The allowed principals of a directory's DACL, read from `icacls /save` (SDDL, so independent of the display language). */
-function windowsAllowedPrincipals(icacls, directory) {
+/** The allowed principals of a directory's (or a file's) DACL, read from `icacls /save` (SDDL, so independent of the display language). */
+export function windowsAllowedPrincipals(icacls, directory) {
   const scratch = mkdtempSync(path.join(os.tmpdir(), 'chatmcp-acl-'));
   try {
     const saved = path.join(scratch, 'acl.txt');

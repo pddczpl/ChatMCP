@@ -50,9 +50,9 @@ export function assertBearerHub(health, port=3007) {
   return true;
 }
 
-export const POST_ROUTES = Object.freeze(['/api/agent/mode','/api/agent/project-instructions','/api/agent/options','/api/tasks/start','/api/tasks/continue','/api/tasks/delete','/api/tasks/cancel','/api/tasks/auto-resume','/api/tasks/accept-criterion','/api/proof/trust-acceptance','/api/proof/revoke-acceptance','/api/workflows/cancel','/api/ai/config','/api/ai/clear-key','/api/ai/test','/api/ai/catalog/refresh','/api/workspace/browse','/api/workspace/select','/api/workspaces/add','/api/workspaces/activate','/api/workspaces/remove','/api/services/start','/api/services/stop','/api/browser/pair-code','/api/browser/unpair','/api/browser/recover-url/request','/api/browser/outbound/decide','/api/browser/privacy/config','/api/studio/permissions/config','/api/studio/permissions/decide','/api/studio/file/save','/api/studio/checkpoint','/api/studio/restore','/api/studio/restore-checkpoint','/api/studio/review/reject-created','/api/studio/accept','/api/studio/terminal/start','/api/studio/terminal/stop','/api/studio/plan/set','/api/studio/plan/decide','/api/studio/verify/run','/api/studio/delegates/research','/api/studio/delegates/orchestrate','/api/studio/delegates/cancel','/api/studio/dynamic-delegates/run','/api/studio/dynamic-delegates/cancel','/api/studio/coding/plan','/api/studio/coding/run','/api/studio/coding/cancel','/api/studio/coding/recovery/acknowledge','/api/studio/coding/integrate','/api/studio/coding/publish','/api/studio/coding/check-grant','/api/studio/intelligence/index','/api/studio/intelligence/engines/probe','/api/studio/intelligence/lsp/start','/api/studio/terminal/input','/api/studio/terminal/resize','/api/hub/shutdown','/api/ai/profiles/upsert','/api/ai/profiles/delete','/api/ai/profiles/default','/api/plugins/install','/api/plugins/registry/refresh','/api/plugins/registry/install','/api/plugins/registry/source/add','/api/plugins/registry/source/remove','/api/plugins/uninstall','/api/plugins/toggle','/api/hooks/approve-project','/api/mcp/server/upsert','/api/mcp/server/delete','/api/mcp/server/test','/api/mcp/server/launch-record','/api/mcp/server/approve-launch','/api/mcp/server/tool-review','/api/mcp/server/approve-tools','/api/mcp/server/tool-policy','/api/mcp/reload','/api/update/check','/api/update/skip','/api/update/auto-check','/api/update/download','/api/update/download-cancel','/api/update/applied-dismiss']);
+export const POST_ROUTES = Object.freeze(['/api/agent/mode','/api/agent/project-instructions','/api/agent/options','/api/tasks/start','/api/tasks/continue','/api/tasks/delete','/api/tasks/cancel','/api/tasks/auto-resume','/api/tasks/accept-criterion','/api/proof/trust-acceptance','/api/proof/revoke-acceptance','/api/workflows/cancel','/api/ai/config','/api/ai/clear-key','/api/ai/test','/api/ai/catalog/refresh','/api/workspace/browse','/api/workspace/select','/api/workspaces/add','/api/workspaces/activate','/api/workspaces/remove','/api/services/start','/api/services/stop','/api/browser/pair-code','/api/browser/unpair','/api/browser/recover-url/request','/api/browser/outbound/decide','/api/browser/privacy/config','/api/studio/permissions/config','/api/studio/permissions/decide','/api/studio/file/save','/api/studio/checkpoint','/api/studio/restore','/api/studio/restore-checkpoint','/api/studio/review/reject-created','/api/studio/accept','/api/studio/terminal/start','/api/studio/terminal/stop','/api/studio/plan/set','/api/studio/plan/decide','/api/studio/verify/run','/api/studio/delegates/research','/api/studio/delegates/orchestrate','/api/studio/delegates/cancel','/api/studio/dynamic-delegates/run','/api/studio/dynamic-delegates/cancel','/api/studio/coding/plan','/api/studio/coding/run','/api/studio/coding/cancel','/api/studio/coding/recovery/acknowledge','/api/studio/coding/integrate','/api/studio/coding/publish','/api/studio/coding/check-grant','/api/studio/intelligence/index','/api/studio/intelligence/engines/probe','/api/studio/intelligence/lsp/start','/api/studio/terminal/input','/api/studio/terminal/resize','/api/hub/shutdown','/api/ai/profiles/upsert','/api/ai/profiles/delete','/api/ai/profiles/default','/api/plugins/install','/api/plugins/registry/refresh','/api/plugins/registry/install','/api/plugins/registry/source/add','/api/plugins/registry/source/remove','/api/plugins/uninstall','/api/plugins/toggle','/api/hooks/approve-project','/api/mcp/server/upsert','/api/mcp/server/delete','/api/mcp/server/test','/api/mcp/server/launch-record','/api/mcp/server/approve-launch','/api/mcp/server/tool-review','/api/mcp/server/approve-tools','/api/mcp/server/tool-policy','/api/mcp/reload','/api/mcp/kit/reveal','/api/mcp/kit/rotate','/api/mcp/kit/revoke','/api/mcp/kit/scope','/api/mcp/kit/setting','/api/update/check','/api/update/skip','/api/update/auto-check','/api/update/download','/api/update/download-cancel','/api/update/applied-dismiss']);
 // Every route the Hub answers besides POST_ROUTES (tests/verify-hub-auth.mjs compares these lists with the source).
-export const GET_ROUTES = Object.freeze(['/api/health','/api/capabilities','/api/state','/api/background-tasks','/api/workspaces','/api/catalog','/api/ai/models','/api/ai/model-info','/api/ai/catalog','/api/ai/catalog/models','/api/ai/presets','/api/ai/profiles','/api/sandbox/status','/api/workspace/lock','/api/plugins/registry','/api/plugins/marketplace','/api/plugins/installed','/api/tasks/events','/api/tasks/:id','/api/tasks/:id/report','/api/tasks/:id/stream','/api/tasks/:id/proof','/api/proof/acceptance','/api/extension-state','/api/instructions','/api/studio/terminal/events','/api/studio/intelligence/status','/api/studio/intelligence/symbols','/api/studio/intelligence/references','/api/studio/intelligence/definitions','/api/studio/intelligence/lsp','/api/studio/sandbox','/api/studio/preview','/api/studio/tree','/api/studio/file','/api/studio/search','/api/studio/git/status','/api/studio/git/refs','/api/studio/git/diff','/api/studio/git/check','/api/studio/checkpoints','/api/studio/review','/api/studio/task-review','/api/studio/preview-checkpoint','/api/studio/checks','/api/studio/verifications','/api/studio/skills','/api/studio/terminal','/api/studio/terminal/capabilities','/api/studio/delegates','/api/studio/dynamic-delegates','/api/studio/coding','/api/studio/coding/context','/api/studio/coding/recovery','/api/studio/coding/review','/api/studio/coding/checks','/api/studio/workflow','/api/studio/plan','/api/update/status','/api/mcp/servers','/auth/chatgpt/callback']);
+export const GET_ROUTES = Object.freeze(['/api/health','/api/capabilities','/api/state','/api/background-tasks','/api/workspaces','/api/catalog','/api/ai/models','/api/ai/model-info','/api/ai/catalog','/api/ai/catalog/models','/api/ai/presets','/api/ai/profiles','/api/sandbox/status','/api/workspace/lock','/api/plugins/registry','/api/plugins/marketplace','/api/plugins/installed','/api/tasks/events','/api/tasks/:id','/api/tasks/:id/report','/api/tasks/:id/stream','/api/tasks/:id/proof','/api/proof/acceptance','/api/extension-state','/api/instructions','/api/studio/terminal/events','/api/studio/intelligence/status','/api/studio/intelligence/symbols','/api/studio/intelligence/references','/api/studio/intelligence/definitions','/api/studio/intelligence/lsp','/api/studio/sandbox','/api/studio/preview','/api/studio/tree','/api/studio/file','/api/studio/search','/api/studio/git/status','/api/studio/git/refs','/api/studio/git/diff','/api/studio/git/check','/api/studio/checkpoints','/api/studio/review','/api/studio/task-review','/api/studio/preview-checkpoint','/api/studio/checks','/api/studio/verifications','/api/studio/skills','/api/studio/terminal','/api/studio/terminal/capabilities','/api/studio/delegates','/api/studio/dynamic-delegates','/api/studio/coding','/api/studio/coding/context','/api/studio/coding/recovery','/api/studio/coding/review','/api/studio/coding/checks','/api/studio/workflow','/api/studio/plan','/api/update/status','/api/mcp/servers','/api/mcp/kit','/auth/chatgpt/callback']);
 // Bootstrap of a dashboard without the long-lived secret in a URL: POST ticket (bearer) -> page opens /#chatmcp-boot=<ticket> -> POST redeem.
 export const SESSION_ROUTES = Object.freeze(['/api/session/ticket','/api/session/redeem']);
 // Everything under /api/ and /auth/ needs `Authorization: Bearer <per-launch secret>` except these named exceptions:
@@ -236,6 +236,13 @@ export function createHubServer(manager, {port=3007,token=randomBytes(32).toStri
         busy: () => Boolean(taskEngine?.state()?.activeTaskId || dynamic?.activeRunId || coding?.active || coding?.integrating || delegates?.running) });
     }
     return mcpRoutes;
+  };
+  // The connection kit of the Hub's own MCP server (lib/mcp/kit-api.mjs, docs/MCP-SERVER.md "The connection kit"): its state, the token on the
+  // owner's click, rotate, revoke, the token's scope and the switch. manager.mcpServer is the handle main() made (none in a server made alone).
+  let kitRoutes = null;
+  const kitApi = async () => {
+    const { McpKitApi } = await import('./lib/mcp/kit-api.mjs');
+    return kitRoutes ??= new McpKitApi({ server: () => manager.mcpServer, directory: manager.hubDirectory, bundleRoot, log: (line) => manager.log(line) });
   };
   // The state of the update notice with the state of the download under it (`update.download`) and what the last update left (`update.applied`, null when nothing): all memory, so reading it never touches the network or a file.
   const updateState = () => (updates ? { ...updates.status(), download: downloads ? downloads.status() : { state: 'idle' }, applied: applied ? applied.status() : null } : null);
@@ -441,6 +448,8 @@ export function createHubServer(manager, {port=3007,token=randomBytes(32).toStri
       if (req.method === 'GET' && url.pathname === '/api/ai/profiles') return json(200, { profiles: aiProfiles.list(), defaultProfileId: aiProfiles.defaultProfileId });
       // The owner's external MCP servers as the screen may see them: no secret, in plain or protected form (lib/mcp/http-api.mjs).
       if (req.method === 'GET' && url.pathname === '/api/mcp/servers') return json(200, await (await mcpApi()).servers());
+      // The Hub's own MCP server as the "Connect clients" panel shows it: the state, the switch, the token's scope and the facts of the snippets; never the token.
+      if (req.method === 'GET' && url.pathname === '/api/mcp/kit') return json(200, await (await kitApi()).status());
       // The acceptance file of the open project as its owner is asked to trust it: its sha256, criteria and commands (lib/proof/http-api.mjs).
       if (req.method === 'GET' && url.pathname === '/api/proof/acceptance') return send(await proofApi.acceptance(url.searchParams));
       if (req.method === 'GET' && url.pathname === '/api/sandbox/status') return json(200, sandboxEngine.status());
@@ -760,6 +769,12 @@ export function createHubServer(manager, {port=3007,token=randomBytes(32).toStri
           case '/api/mcp/server/approve-tools': result = await (await mcpApi()).approveTools(payload); break;
           case '/api/mcp/server/tool-policy': result = await (await mcpApi()).toolPolicy(payload); break;
           case '/api/mcp/reload': result = await (await mcpApi()).reload(payload); break;
+          // The Hub's own MCP server (lib/mcp/kit-api.mjs): the token is answered only by reveal, on the owner's click; 409 mcp_server_off while it does not run.
+          case '/api/mcp/kit/reveal': result = await (await kitApi()).reveal(); break;
+          case '/api/mcp/kit/rotate': result = await (await kitApi()).rotate(); break;
+          case '/api/mcp/kit/revoke': result = await (await kitApi()).revoke(); break;
+          case '/api/mcp/kit/scope': result = await (await kitApi()).setScope(payload); break;
+          case '/api/mcp/kit/setting': result = await (await kitApi()).setSetting(payload); break;
           case '/api/hub/shutdown': result = { ok: true }; setTimeout(() => void onShutdown(), 150); break;
           default: return unknownAction();
         }
@@ -846,15 +861,24 @@ async function openDashboard(url, manager, target = url) {
 
 // Local-only Hub command line; public hosting and the old Cloud Harness
 // backend are intentionally unsupported and must fail closed.
-const VALUE_OPTIONS=['--project','--port','--state-dir','--log-file','--backend'];
+const VALUE_OPTIONS=['--project','--port','--state-dir','--log-file','--backend','--token-file'];
+// `--mcp-stdio` is the stdio bridge of the MCP server (lib/mcp/stdio-bridge.mjs): it takes the data folder and a token file, nothing that
+// would start or configure a Hub. The token itself never goes on a command line, where other programs of the machine can read it.
+const MCP_STDIO_OPTIONS=['--state-dir','--token-file'];
 export function parseArguments(args,env=process.env){
+  if(args.some(arg=>/dgmcp_/i.test(String(arg))))
+    throw new Error('Never put the MCP access token on the command line: other programs can read it there. Use the CHATMCP_MCP_TOKEN variable or --token-file <file>.');
   const values={};
   let open=!/^(1|true|yes)$/i.test(env.CHATMCP_NO_OPEN??'');
+  let mcpStdio=false;
   for(let i=0;i<args.length;i++){
     if(args[i]==='--no-open'){open=false;continue;}
+    if(args[i]==='--mcp-stdio'){mcpStdio=true;continue;}
     if(!VALUE_OPTIONS.includes(args[i])||args[i+1]===undefined)throw new Error('Unknown/unsupported local Hub option.');
     values[args[i]]=args[++i];
   }
+  if(mcpStdio&&Object.keys(values).some(name=>!MCP_STDIO_OPTIONS.includes(name)))throw new Error('--mcp-stdio takes only --state-dir and --token-file.');
+  if(!mcpStdio&&values['--token-file']!==undefined)throw new Error('--token-file goes with --mcp-stdio only.');
   if(/^(1|true|yes|on)$/i.test(String(env.CHATMCP_PUBLIC??'').trim())||
      (env.CHATMCP_EXEC_MODE&&env.CHATMCP_EXEC_MODE!=='host'))
     throw new Error('Cloud/public execution removed: CHATMCP_PUBLIC and hosted execution modes unsupported.');
@@ -865,7 +889,8 @@ export function parseArguments(args,env=process.env){
   return {repoRoot:null,project:values['--project'],port,
     stateDir:path.resolve(values['--state-dir']??defaultDataDirectory(env)),
     backend:'local',host:'127.0.0.1',open,
-    logFile:values['--log-file']?path.resolve(values['--log-file']):null};
+    logFile:values['--log-file']?path.resolve(values['--log-file']):null,
+    mcpStdio,tokenFile:values['--token-file']?path.resolve(values['--token-file']):null};
 }
 
 // Console output, plus an append-only file when the launcher asked for one. The background launcher on Windows
@@ -882,12 +907,23 @@ function logFileOf(args) {
 
 export async function main(args = process.argv.slice(2), env = process.env) {
   const options = parseArguments(args, env);
+  if (options.mcpStdio) {
+    // The stdio bridge for MCP clients such as Claude Desktop (lib/mcp/stdio-bridge.mjs, docs/MCP-SERVER.md): it relays to the Hub that already
+    // runs for the data folder. No Hub starts here, nothing listens, nothing is written, and stdout carries JSON-RPC only. Once stdin ends the
+    // process ends, also when a socket of the HTTP client would keep it a little longer.
+    const { runStdioBridge } = await import('./lib/mcp/stdio-bridge.mjs');
+    await runStdioBridge({ hubDirectory: options.stateDir, tokenFile: options.tokenFile, env, bundleRoot: BUNDLE_ROOT });
+    setTimeout(() => process.exit(0), 1000).unref();
+    return;
+  }
   searchProgramsOnPathOnly();
   // The secret belongs to this process alone: take it, then remove it from the environment every child (agent tools,
-  // terminals, the language servers) would otherwise inherit.
+  // terminals, the language servers) would otherwise inherit. The token of the MCP server's clients is the clients' (the stdio bridge reads
+  // it): an owner who set it for the whole account gives it to the Hub too, and the Hub's agents must not see it either.
   const secret = createSecret(env);
   delete process.env.CHATMCP_HUB_SECRET;
-  if (env !== process.env) { env = { ...env }; delete env.CHATMCP_HUB_SECRET; }
+  delete process.env.CHATMCP_MCP_TOKEN;
+  if (env !== process.env) { env = { ...env }; delete env.CHATMCP_HUB_SECRET; delete env.CHATMCP_MCP_TOKEN; }
   if(options.logFile){
     const fatal=error=>{appendToLog(options.logFile,`[CHATMCP-HUB] Fatal: ${redact(error?.stack??error?.message??error)}`);process.exit(1);};
     process.once('uncaughtException',fatal);
@@ -955,7 +991,7 @@ export async function main(args = process.argv.slice(2), env = process.env) {
   let initialized=false,closing=false;
   let releaseInstance=async()=>{};
   let session=null;
-  let mcpServer=null,mcpHost=null;
+  let mcpServer=null,mcpHost=null,mcpEndpoint=null;
   const server=createHubServer(manager,{port:options.port,secret,browser,agent,provider,workspaceRegistry,onShutdown:close,updates,downloads,applied,
     isInitialized:()=>initialized});
   const url=`http://127.0.0.1:${options.port}`;
@@ -1011,6 +1047,11 @@ export async function main(args = process.argv.slice(2), env = process.env) {
     name: 'DatGold Hub', version: VERSION, dashboardPort: options.port, log: (line) => manager.log(line), registerSecret: (value) => manager.registerSecret(value), ...mcpProfileProvider({ host: mcpHost, version: VERSION }) })
     .catch((error) => { manager.log(`MCP server: not started (${error?.code ?? 'error'}).`); return null; });
   manager.mcpServer = mcpServer;
+  // Where the stdio bridge finds this server (lib/mcp/server-endpoint.mjs): <data>/run/mcp-endpoint.json, beside the session file, with the state,
+  // the port and this pid, also when the server is off (so the bridge can say so). Removed in close().
+  const { publishMcpEndpoint } = await import('./lib/mcp/server-endpoint.mjs');
+  mcpEndpoint = await publishMcpEndpoint(manager.hubDirectory, mcpServer?.status() ?? { state: 'failed', code: 'mcp_server_failed' })
+    .catch((error) => { manager.log(`MCP server: the stdio bridge cannot be told where it listens (${error?.code ?? 'error'}).`); return null; });
   if (options.open) await openDashboard(url, manager, dashboardUrl(url, server.issueBootstrapTicket()));
   if (manager.workspace) void manager.start().catch(() => {});
   else manager.log('Chọn thư mục workspace trên trang localhost để bắt đầu.');
@@ -1034,7 +1075,8 @@ export async function main(args = process.argv.slice(2), env = process.env) {
     mark('terminal'); await manager.terminal?.close(); manager.intelligence?.close();
     mark('agent'); await agent.shutdown().catch(() => {});
     mark('manager'); await manager.shutdown().catch(() => {});
-    mark('mcp server'); await mcpServer?.close().catch(() => {}); await mcpHost?.close().catch(() => {});
+    // The endpoint file goes first: a bridge started from now on refuses in plain words instead of reaching a server that is closing.
+    await mcpEndpoint?.remove().catch(() => {}); mark('mcp server'); await mcpServer?.close().catch(() => {}); await mcpHost?.close().catch(() => {});
     mark('server'); server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
     mark('session'); await session?.remove().catch(() => {});
