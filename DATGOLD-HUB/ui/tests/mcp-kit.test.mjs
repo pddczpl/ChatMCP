@@ -150,3 +150,13 @@ test('the panel in the MCP tab: loading without data, the kit with it; never the
   assert.match(tab, /Connect clients/);
   assert.ok(!tab.includes('dgmcp_Q'));
 });
+
+test('the revealed token is kept in the component only: the reveal mutation is reset on Hide, rotate and revoke, and its cache entry has gcTime 0', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const source = (await readFile(new URL('../src/components/inspector/ConnectClientsPanel.tsx', import.meta.url), 'utf8')).replaceAll('\r', '');
+  assert.match(source, /const show = useMutation\(\{ mutationFn: kitApi\.reveal, gcTime: 0,/);
+  assert.match(source, /const forget = \(\) => \{ setToken\(null\); show\.reset\(\); \};/);
+  assert.match(source, /onHide=\{forget\}/);
+  assert.equal([...source.matchAll(/onSuccess: \(\) => \{ forget\(\); setConfirming\(null\); done\(\); \}/g)].length, 2, 'rotate and revoke both forget the token shown');
+  assert.doesNotMatch(source, /setToken\(null\)(?!; show\.reset)/, 'no path hides the token without resetting the mutation');
+});

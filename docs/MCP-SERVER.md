@@ -221,13 +221,15 @@ token (the bridge refuses it as malformed), so a pasted mask fails loudly.
 |---|---|---|
 | The token for the account (PowerShell) | `$env:CHATMCP_MCP_TOKEN = '<token>'` and `[Environment]::SetEnvironmentVariable('CHATMCP_MCP_TOKEN', $env:CHATMCP_MCP_TOKEN, 'User')`: this window and every program the account starts later | yes |
 | Codex | `codex mcp add datgold --url http://127.0.0.1:3008/mcp --bearer-token-env-var CHATMCP_MCP_TOKEN`, the shape of codex-cli 0.162.1: Codex reads the variable at each start | no |
-| Claude Code | `claude mcp add --transport http datgold http://127.0.0.1:3008/mcp --header "Authorization: Bearer $env:CHATMCP_MCP_TOKEN"`. **The syntax was not checked**: the claude CLI is not installed where this was built, and the panel says so. PowerShell puts the token into the command when it runs | no |
+| Claude Code | `claude mcp add --transport http datgold http://127.0.0.1:3008/mcp --header "Authorization: Bearer $env:CHATMCP_MCP_TOKEN"`. **The syntax was not checked**: the claude CLI is not installed where this was built, and the panel says so | the text no; once run, yes: PowerShell expands `$env:CHATMCP_MCP_TOKEN` when the command runs, so the token is on the claude command line and Claude Code stores the expanded header in its own configuration |
 | Claude Desktop | `claude_desktop_config.json`: `{"mcpServers": {"datgold": {"command": "<node>", "args": ["<hub.mjs>", "--mcp-stdio", "--state-dir", "<data folder>"], "env": {"CHATMCP_MCP_TOKEN": "<token>"}}}}`, the [stdio bridge](#the-stdio-bridge-ext-20). Instead of `env`: `"--token-file", "<file>"` in `args` ([the token file](#the-token-file)) | yes |
 
 The server is named `datgold` in the clients (what a person reads there: [NAMING.md](NAMING.md)); the variables keep the old prefix like
 every `CHATMCP_*` name. With port 0 the address changes at each start: the panel warns that the Codex and Claude Code commands then break
-at the next restart, while Claude Desktop through the bridge does not (the bridge reads the port at each message). A rotation makes every
-snippet that holds the token stale: run the PowerShell snippet again and paste the new Claude Desktop block.
+at the next restart, while Claude Desktop through the bridge does not (the bridge reads the port at each message). A rotation or a
+revoke makes every copy of the token stale: run the PowerShell snippet again, paste the new Claude Desktop block, and in Claude Code remove
+the `datgold` server and run its command again (Claude Code keeps the header with the old token). Codex reads the variable at each start,
+so a restart of Codex is enough.
 
 ## The stdio bridge (ext-20)
 
@@ -254,6 +256,10 @@ runs it before anything of a Hub's start, and the process ends when stdin ends.
   must be the one that listens on its port (`listenerPid` of `lib/port-listener.mjs`: `netstat -ano` on Windows, `/proc` on Linux): checked
   once per connection, and again whenever the file changes (another nonce) or its process no longer runs (`process.kill(pid, 0)`; EPERM
   counts as running). The file is read again for every message, so the switch turned off or a restarted Hub is seen at once.
+  **Limit:** "its process still runs" is a pid test. If the Hub is killed, Windows gives its pid to another process and another program
+  binds the port, all before the bridge's next message, the bridge keeps its transport and sends that message, token included, to that
+  program. Normally the first send after the Hub's death fails (`ECONNREFUSED`), the transport is dropped and the next message checks the
+  port again, so the window is the time between the death and the next send; it is not closed.
 - **Lines.** One message per line, LF or CRLF, split anywhere. A line that is not JSON is answered `-32700`; a batch, or a value that is
   no JSON-RPC 2.0 message, `-32600`; a line longer than 4 MiB (the Hub takes at most 1 MiB) is dropped without being kept in memory and
   answered `-32600` with `data.code: "message_too_large"`. stdout carries JSON-RPC only.
@@ -380,6 +386,9 @@ Hub logs). `ui/tests/mcp-kit.test.mjs` covers the snippets and the panel's state
 - The token per client (RR-43) is not done: one token for all clients.
 - The bridge's process tree and ports were checked on Windows (netstat, Win32_Process); the Linux branch of the suite (`/proc`) runs in CI
   only.
+- The bridge's port check is cached while the Hub's pid runs ("Before the token is sent"): a pid that Windows gave to another process
+  after the Hub was killed, with another program on the port, is not caught before the next send. Not reproduced here (it needs the pid
+  reused and the port taken in that window).
 - The host's single-writer check runs before the question and again after the answer; the milliseconds between that second check and the
   write are not covered: the primary agent does not ask the host, and the host writes no lock file into the workspace. An agent task in
   another worktree counts as busy too.

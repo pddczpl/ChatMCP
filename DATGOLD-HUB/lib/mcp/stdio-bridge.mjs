@@ -191,9 +191,10 @@ export function createStdioBridge({ hubDirectory, tokenFile = null, env = proces
 
   /**
    * The transport to the Hub that the endpoint names now; built again when the Hub restarted (another nonce) or after a refused token. The
-   * endpoint file is read for every message; who listens on the port (netstat on Windows) is asked once per transport: while the process
-   * that was checked still runs it still holds its port, since a Hub removes the file before it closes its listener. A killed Hub leaves the
-   * file, its process is gone, and the next message checks the port again.
+   * endpoint file is read for every message; who listens on the port (netstat on Windows) is asked once per transport, and again when the
+   * file changes or its pid no longer runs. A Hub that stops removes the file before it closes its listener; a killed Hub leaves the file,
+   * its pid is gone, and the next message checks the port again. The pid test cannot tell a reused pid: a killed Hub whose pid another
+   * process got, with another program on the port, is not seen until a send fails (docs/MCP-SERVER.md, "Before the token is sent").
    */
   const connect = async () => {
     const loaded = await (sdkLoad ??= loadMcpSdk({ roots: roots ?? defaultRuntimeRoots(bundleRoot, env) }));

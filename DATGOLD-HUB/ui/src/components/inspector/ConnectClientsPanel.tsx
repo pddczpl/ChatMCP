@@ -166,10 +166,13 @@ export function ConnectClientsPanel() {
   const refresh = () => queryClient.invalidateQueries({ queryKey: MCP_KIT_QUERY });
   const done = () => { setFailure(null); void refresh(); };
   const fail = (problem: unknown) => { setFailure(errorText(t, problem)); void refresh(); };
-  const show = useMutation({ mutationFn: kitApi.reveal, onSuccess: (answer) => { setToken(answer.token); setFailure(null); }, onError: fail });
+  // The answer of reveal holds the token: the mutation is reset when the token is hidden or goes stale, and with gcTime 0 the mutation
+  // cache drops it at once, so the token stays only in this component's state while it is shown.
+  const show = useMutation({ mutationFn: kitApi.reveal, gcTime: 0, onSuccess: (answer) => { setToken(answer.token); setFailure(null); }, onError: fail });
+  const forget = () => { setToken(null); show.reset(); };
   // A new or revoked token makes the one shown stale: it is dropped, and Show asks for the new one.
-  const rotate = useMutation({ mutationFn: kitApi.rotate, onSuccess: () => { setToken(null); setConfirming(null); done(); }, onError: (problem) => { setConfirming(null); fail(problem); } });
-  const revoke = useMutation({ mutationFn: kitApi.revoke, onSuccess: () => { setToken(null); setConfirming(null); done(); }, onError: (problem) => { setConfirming(null); fail(problem); } });
+  const rotate = useMutation({ mutationFn: kitApi.rotate, onSuccess: () => { forget(); setConfirming(null); done(); }, onError: (problem) => { setConfirming(null); fail(problem); } });
+  const revoke = useMutation({ mutationFn: kitApi.revoke, onSuccess: () => { forget(); setConfirming(null); done(); }, onError: (problem) => { setConfirming(null); fail(problem); } });
   const scope = useMutation({ mutationFn: kitApi.setScope, onSuccess: done, onError: fail });
   const enabled = useMutation({ mutationFn: kitApi.setEnabled, onSuccess: done, onError: fail });
   const busy = show.isPending || rotate.isPending || revoke.isPending || scope.isPending || enabled.isPending;
@@ -180,7 +183,7 @@ export function ConnectClientsPanel() {
     <div className="space-y-2">
       {failure && <ErrorLine message={failure} />}
       <ConnectClientsView data={data} token={token} busy={busy} confirming={confirming}
-        onShow={() => show.mutate()} onHide={() => setToken(null)} onAsk={setConfirming} onCancel={() => setConfirming(null)}
+        onShow={() => show.mutate()} onHide={forget} onAsk={setConfirming} onCancel={() => setConfirming(null)}
         onRotate={() => rotate.mutate()} onRevoke={() => revoke.mutate()} onScope={(next) => scope.mutate(next)} onEnabled={(next) => enabled.mutate(next)} />
     </div>
   );
