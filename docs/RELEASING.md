@@ -55,7 +55,7 @@ when `dry_run` stops defaulting to true, or when a second `publish-v*.yml` is ad
 
 The CI gate counts the `push` run of `main` or a run of `ci.yml` started by hand on `main`; a dry run also counts the `pull_request`
 run of that commit. When the commit at the top of `main` changed only documentation, `ci.yml` did not run on it: start it by hand first
-(`gh workflow run ci.yml --repo pddczpl/ChatMCP --ref main`) and wait for it to pass.
+(`gh workflow run ci.yml --repo pddczpl/DatGold-CodingAgent --ref main`) and wait for it to pass.
 
 ## Why the Hub suites run in shards (2026-11-24)
 
@@ -129,7 +129,7 @@ so `release.yml` cannot run before the pull request that adds it is merged. The 
 2. dry run on `main`, which publishes nothing:
 
    ~~~powershell
-   gh workflow run release.yml --repo pddczpl/ChatMCP --ref main -f dry_run=true
+   gh workflow run release.yml --repo pddczpl/DatGold-CodingAgent --ref main -f dry_run=true
    ~~~
 
    Expected: `resolve`, `browser`, `windows` (and since 2026-11-24 the three `hub-tests` jobs) and `verify` succeed, `publish` is skipped,
@@ -148,7 +148,7 @@ suites. The fix installs the same folders as the Hub tests job of `ci.yml` (ACP 
 1. Prepare the release in a pull request like any other change: the version in the five files of the table, the Companion version if the
    Companion changed (then also the check in `scripts/tests/Test-NativeLifecycle.ps1`), and `docs/releases/RELEASE-NOTES-vX.Y.Z.md` whose first line is
    `# DatGold vX.Y.Z — what the release brings`. GitHub reads a relative link of a release body from the repository root, not from
-   `docs/releases/`, so a link in the notes is a full URL (`https://github.com/pddczpl/ChatMCP/blob/vX.Y.Z/docs/...`). Check it locally:
+   `docs/releases/`, so a link in the notes is a full URL (`https://github.com/pddczpl/DatGold-CodingAgent/blob/vX.Y.Z/docs/...`). Check it locally:
 
    ~~~powershell
    powershell -NoProfile -File .\scripts\Resolve-ReleaseInputs.ps1
@@ -158,13 +158,13 @@ suites. The fix installs the same folders as the Hub tests job of `ci.yml` (ACP 
 3. Dry run (builds and tests everything, publishes nothing):
 
    ~~~powershell
-   gh workflow run release.yml --repo pddczpl/ChatMCP --ref main -f dry_run=true
+   gh workflow run release.yml --repo pddczpl/DatGold-CodingAgent --ref main -f dry_run=true
    ~~~
 
 4. When the dry run is green and `main` has not moved, release (add `-f prerelease=true` for a test build):
 
    ~~~powershell
-   gh workflow run release.yml --repo pddczpl/ChatMCP --ref main -f dry_run=false
+   gh workflow run release.yml --repo pddczpl/DatGold-CodingAgent --ref main -f dry_run=false
    ~~~
 
    The same can be done from the Actions tab ("Publish DatGold release", "Run workflow"): leave "Dry run" ticked for step 3 and untick

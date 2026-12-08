@@ -173,9 +173,9 @@ try {
     // the requests: the release again by its tag, its signature, then the installer; nothing else
     const paths = feed.requests.map((request) => request.url.split('?')[0]);
     assert.deepEqual(paths, [
-      '/pddczpl/ChatMCP/releases/download/v3.11.0/RELEASE-MANIFEST.json', '/github-production-release-asset/1413019619/24765420',
-      '/pddczpl/ChatMCP/releases/download/v3.11.0/RELEASE-MANIFEST.json.sig', '/github-production-release-asset/1413019619/24765421',
-      '/pddczpl/ChatMCP/releases/download/v3.11.0/DatGoldSetup.exe', '/github-production-release-asset/1413019619/24765422',
+      '/pddczpl/DatGold-CodingAgent/releases/download/v3.11.0/RELEASE-MANIFEST.json', '/github-production-release-asset/1413019619/24765420',
+      '/pddczpl/DatGold-CodingAgent/releases/download/v3.11.0/RELEASE-MANIFEST.json.sig', '/github-production-release-asset/1413019619/24765421',
+      '/pddczpl/DatGold-CodingAgent/releases/download/v3.11.0/DatGoldSetup.exe', '/github-production-release-asset/1413019619/24765422',
     ], 'the manifest and its signature are fetched again by the tag, then the installer');
     const names = new Set();
     for (const request of feed.requests) {

@@ -2,7 +2,7 @@
 // Rebuild DATGOLD-HUB/tests/shard-weights.json, the seconds per suite that `tests/run-all.mjs --shard i/n` balances by (docs/CI-HEALTH.md,
 // "Three shards"), from the summaries CI uploads.
 //
-//   gh run download <run id> --repo pddczpl/ChatMCP --pattern 'hub-test-summary-windows-*' --dir <dir>     (one or more runs of main)
+//   gh run download <run id> --repo pddczpl/DatGold-CodingAgent --pattern 'hub-test-summary-windows-*' --dir <dir>     (one or more runs of main)
 //   node scripts/ci-shard-weights.mjs --from <dir> --out DATGOLD-HUB/tests/shard-weights.json [--note "runs 1, 2 on main"] [--date YYYY-MM-DD]
 //
 // Every summary.json below <dir> written on Windows (summary.platform "win32": the slow runners, the ones that decide when a shard nears its

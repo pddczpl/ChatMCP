@@ -6,7 +6,7 @@ DatGold is a local-first AI coding agent for a single owner on Windows 10/11 x64
 
 DatGold offers two distinct interaction modes: **Model API**, using a configured model endpoint and its own API credentials, and **ChatGPT Web Companion**, using a separately paired Chrome/Edge extension and an ordinary user-signed-in ChatGPT website session. Web mode is browser-mediated, text-focused and subject to the website's capabilities; it does not provide API credits or identical model/tool semantics. DatGold is local-first, **not fully offline**: configured AI providers, GitHub and authorized research tools may use the network.
 
-[Latest stable release](https://github.com/pddczpl/ChatMCP/releases/latest) · [Issues](https://github.com/pddczpl/ChatMCP/issues) · [Detailed documentation](docs/INDEX.md) · [Naming: what changed and what keeps the old name](docs/NAMING.md)
+[Latest stable release](https://github.com/pddczpl/DatGold-CodingAgent/releases/latest) · [Issues](https://github.com/pddczpl/DatGold-CodingAgent/issues) · [Detailed documentation](docs/INDEX.md) · [Naming: what changed and what keeps the old name](docs/NAMING.md)
 
 ## ChatGPT Web Companion: risks and privacy
 
@@ -18,7 +18,7 @@ To reduce accidental exposure, and only on a best-effort basis, DatGold masks te
 
 ### Install and launch
 
-1. Download the latest **DatGoldSetup.exe** (**ChatMCPSetup.exe** in releases up to v3.10.2), its **.sha256** file, and **RELEASE-MANIFEST.json** from [GitHub Releases](https://github.com/pddczpl/ChatMCP/releases/latest). Verify the published SHA-256 against the actual installer bytes before running it.
+1. Download the latest **DatGoldSetup.exe** (**ChatMCPSetup.exe** in releases up to v3.10.2), its **.sha256** file, and **RELEASE-MANIFEST.json** from [GitHub Releases](https://github.com/pddczpl/DatGold-CodingAgent/releases/latest). Verify the published SHA-256 against the actual installer bytes before running it.
 2. Use **Windows 10 or 11 x64**, with **Microsoft Edge WebView2 Runtime** and **Git for Windows**. Git is needed for the repository and worktree workflows. The release installer bundles its portable Node.js runtime, supported language servers, Tree-sitter WASM grammars, and embedded Python; these do not need separate installation just to run the packaged app. Microsoft Edge/Chromium itself, an AI account or API key, Git, and WebView2 are not supplied by the installer.
 3. Run the installer, launch DatGold, and select or register a project directory using the native workspace picker. The local Hub normally listens on **127.0.0.1:3007**; do not expose it through a public interface or reverse proxy.
 

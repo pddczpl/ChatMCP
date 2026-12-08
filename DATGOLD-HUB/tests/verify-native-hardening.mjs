@@ -71,7 +71,10 @@ check(/JsonSerializer\.Serialize\(/.test(strip(link.text)), 'the address is seri
   check(!/\bopen\(\s*e\.Uri\s*\)/.test(bridgeCode) && pageFacing.every(({ text }) => !/Process\.Start\([^;]*\be\.Uri\b/.test(strip(text))), 'no source hands the raw address of a request to a program');
   const shellExecute = pageFacing.filter(({ text }) => /UseShellExecute\s*=\s*true/.test(strip(text))).map(({ file }) => file);
   check(shellExecute.length === 1 && shellExecute[0] === 'native-shared/WebViewBridge.cs', 'the shell starts something through the system shell in one place only, WebViewBridge.OpenInSystemBrowser', shellExecute.join(', '));
-  check(/ExternalHost\s*=\s*"github\.com"/.test(linkCode) && /ExternalPathPrefix\s*=\s*"\/pddczpl\/ChatMCP\/releases\/"/.test(linkCode), 'the list is github.com and /pddczpl/ChatMCP/releases/ and nothing wider');
+  // The repository was renamed on 2026-12-09: its release folder, and for a while the same folder under its former name (GitHub redirects it; docs/NAMING.md), by the same rules.
+  check(/ExternalHost\s*=\s*"github\.com"/.test(linkCode) && /ExternalPathPrefix\s*=\s*"\/pddczpl\/DatGold-CodingAgent\/releases\/"/.test(linkCode) && /FormerPathPrefix\s*=\s*"\/pddczpl\/ChatMCP\/releases\/"/.test(linkCode)
+    && (linkCode.match(/PathPrefix\s*=/g) ?? []).length === 2, 'the list is github.com and /pddczpl/DatGold-CodingAgent/releases/ (and its former name, /pddczpl/ChatMCP/releases/) and nothing wider');
+  check(/!path\.StartsWith\(ExternalPathPrefix, StringComparison\.Ordinal\) && !path\.StartsWith\(FormerPathPrefix, StringComparison\.Ordinal\)\) return false;/.test(linkCode), 'and the path is held to the two folders in the letter case the project writes them');
   check(/UriSchemeHttps\b/.test(linkCode) && /c == '\\\\'/.test(linkCode) && /UserInfo/.test(linkCode) && /"%2f"/i.test(linkCode) && /"%5c"/i.test(linkCode), 'and it asks for https, no backslash, no user name, and no encoded slash or backslash');
   // the patterns above can fail: a handler that opens the request itself, or that opens a second kind of address, is not accepted
   check(!opensOnlyForAPerson.test('if (Process.Start(e.Uri)) { open(e.Uri); return; }'), '(a handler that opens the address of the request is not accepted)');

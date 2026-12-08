@@ -28,7 +28,7 @@ after(atTheQuestion.dispose);
 const DIACRITICS = /[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
 const update = (overrides = {}) => ({
   current: '3.10.2', latest: '3.10.3', available: true, checkedAt: '2026-10-26T12:00:00.000Z', lastAttemptAt: '2026-10-26T12:00:00.000Z',
-  notesUrl: 'https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.3', installerName: 'DatGoldSetup.exe', installerBytes: 232753314, signature: null, kid: null, skippedVersion: null, error: null, checking: false,
+  notesUrl: 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3', installerName: 'DatGoldSetup.exe', installerBytes: 232753314, signature: null, kid: null, skippedVersion: null, error: null, checking: false,
   manualCheckAfter: '2026-10-26T12:01:00.000Z', nextAutomaticCheckAt: null, autoCheck: { enabled: true, saved: true, needsChoice: false }, download: { state: 'idle' }, ...overrides,
 });
 /** A release whose signature checked, so that it can be downloaded. */
@@ -89,7 +89,7 @@ test('a release on offer: the strip says which, links to the notes on GitHub and
   assert.match(vi, /role="status"/);
   assert.equal(text(vi, 'update-notice-text'), 'Đã có DatGold 3.10.3.', 'a headline that cannot be read as "DatGold has a new version"');
   const link = tag(vi, 'update-notes');
-  assert.match(link, /href="https:\/\/github\.com\/pddczpl\/ChatMCP\/releases\/tag\/v3\.10\.3"/);
+  assert.match(link, /href="https:\/\/github\.com\/pddczpl\/DatGold-CodingAgent\/releases\/tag\/v3\.10\.3"/);
   assert.match(link, /target="_blank"/);
   assert.match(link, /rel="noopener noreferrer"/);
   assert.equal(text(vi, 'update-notes'), 'Có gì mới');
@@ -106,7 +106,7 @@ test('a release on offer: the strip says which, links to the notes on GitHub and
 });
 
 test('a link that is not the notes of that release on the project\'s GitHub is not drawn', async () => {
-  for (const notesUrl of ['https://evil.example/pddczpl/ChatMCP/releases/tag/v3.10.3', 'javascript:alert(1)', 'https://github.com/pddczpl/ChatMCP/releases/tag/v9.9.9', null, '']) {
+  for (const notesUrl of ['https://evil.example/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3', 'javascript:alert(1)', 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v9.9.9', null, '']) {
     const html = await strip({ update: update({ notesUrl }) });
     assert.ok(has(html, 'update-notice'), 'the notice itself stays');
     assert.ok(!has(html, 'update-notes') && !has(html, 'update-copy'), `no link and nothing to copy for ${JSON.stringify(notesUrl)}`);
@@ -137,7 +137,7 @@ test('the Updates section: the version in use, the latest known, when it was che
   assert.match(tag(vi, 'updates-status'), /data-state="available"/);
   assert.equal(text(vi, 'updates-status'), 'Có DatGold 3.10.3.');
   assert.equal(text(vi, 'updates-check'), 'Kiểm tra ngay');
-  assert.match(tag(vi, 'updates-notes'), /href="https:\/\/github\.com\/pddczpl\/ChatMCP\/releases\/tag\/v3\.10\.3"[^>]*target="_blank"[^>]*rel="noopener noreferrer"|target="_blank"[^>]*rel="noopener noreferrer"[^>]*href=/);
+  assert.match(tag(vi, 'updates-notes'), /href="https:\/\/github\.com\/pddczpl\/DatGold-CodingAgent\/releases\/tag\/v3\.10\.3"[^>]*target="_blank"[^>]*rel="noopener noreferrer"|target="_blank"[^>]*rel="noopener noreferrer"[^>]*href=/);
   assert.ok(has(vi, 'updates-copy'), 'a copy button: the shell may not open the link');
   assert.match(vi, /aria-label="Sao chép liên kết ghi chú phát hành"/);
   assert.equal(text(vi, 'updates-skip'), 'Bỏ qua bản này');
@@ -784,7 +784,7 @@ test('after an update the page says which version it updated to, with its notes,
   assert.match(tag(en, 'update-applied'), /role="status"/);
   assert.equal(text(en, 'update-applied-text'), 'Updated to DatGold 3.10.3.');
   const link = tag(en, 'update-applied-notes');
-  assert.match(link, /href="https:\/\/github\.com\/pddczpl\/ChatMCP\/releases\/tag\/v3\.10\.3"/, 'the notes of that release, built by the page from the version');
+  assert.match(link, /href="https:\/\/github\.com\/pddczpl\/DatGold-CodingAgent\/releases\/tag\/v3\.10\.3"/, 'the notes of that release, built by the page from the version');
   assert.match(link, /target="_blank"/);
   assert.match(link, /rel="noopener noreferrer"/);
   assert.equal(text(en, 'update-applied-notes'), "What's new");

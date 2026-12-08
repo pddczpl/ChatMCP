@@ -1,5 +1,5 @@
 // The product is called DatGold (it was called ChatMCP until version 3.9.0). Everything a person reads while using it, and the documents they read about it, say DatGold;
-// the old name stays only where something else depends on it: the repository and the release files (URLs, ChatMCPSetup.exe, ChatMCP.exe), the folders the installer
+// the old name stays only where something else depends on it: the release files (ChatMCPSetup.exe, ChatMCP.exe), the folders the installer
 // makes (%LOCALAPPDATA%\ChatMCP), the request headers of the Hub, an author name an older Hub saved, and the older helper extension "ChatMCP Button Fix".
 // docs/NAMING.md lists them with the reason each one stays and the step that changes it.
 //
@@ -32,14 +32,13 @@ const walk = (dir, pattern) => readdirSync(path.join(REPO, dir), { withFileTypes
   .map((entry) => path.posix.join(path.relative(REPO, entry.parentPath ?? entry.path).split(path.sep).join('/'), entry.name));
 
 // What may keep the old name, wherever it stands in a line. Each pattern is removed from the line before the line is checked.
+// The repository is not one of them any more: it was renamed to pddczpl/DatGold-CodingAgent on 2026-12-09, and verify-repository-address.mjs reads every file for its former address.
 const TECHNICAL = [
-  /github\.com\/pddczpl\/ChatMCP(?:\.git)?/g, /pddczpl\/ChatMCP/g,                       // the repository
-  /ChatMCP-Browser-Companion\b/g,                                                       // the release file of the Browser Companion (and the folder it is extracted to)
+  /ChatMCP-Browser-Companion\b/g,                                                      // the release file of the Browser Companion (and the folder it is extracted to)
   /ChatMCP(?:Setup(?:-win-x64)?(?:\.exe)?|\.exe|\.csproj|\.Installer\.csproj)/g,        // the installer, the application and their projects
   /\\ChatMCP(?![A-Za-z0-9_-])/g,                                                        // %LOCALAPPDATA%\ChatMCP, Programs\ChatMCP
   /ChatMCP has NOT/g,                                                                   // the sentence an older Hub wrote, which a saved task still ends with
   /X-ChatMCP-[A-Za-z-]+/g,                                                              // the request headers of the Hub
-  /\bcd ChatMCP\b/g,                                                                    // the folder `git clone` makes
   /thư mục ChatMCP đã cài/g, /installed ChatMCP folder/g, /folder where ChatMCP is installed/g, // the folder the installer makes
   /ChatMCP Button Fix/g,                                                                // the older helper extension, a different thing
   /'ChatMCP Team'/g,                                                                    // an author name that an older Hub saved
@@ -153,10 +152,13 @@ for (const [surface, files] of Object.entries(real)) {
     ['the old name in capitals in the Companion guide', { 'DATGOLD-HUB/extension/HUONG-DAN.txt': 'CHATMCP HUB COMPANION 1.5.2' }, { comments: false }],
     ['the old Hub folder named as if it still were the folder', { 'NOTICE': '  - CHATMCP-HUB/THIRD-PARTY-NOTICES.txt' }, { comments: false }],
     ['an environment variable does not excuse the name beside it', { 'docs/x.md': 'CHATMCP_STATE_DIR is read by CHATMCP Studio' }, { comments: false }],
+    // the repository was renamed (2026-12-09): its former address is no exception any more, and neither is the folder a clone of it made (the address is built here so this file does not hold it)
+    ['the former address of the repository', { 'docs/x.md': `See https://github.com/${['pddczpl', 'ChatMCP'].join('/')}/issues` }, { comments: false }],
+    ['the folder a clone made before the rename', { 'docs/WINDOWS-SETUP.md': 'cd ChatMCP' }, { comments: false }],
   ];
   for (const [label, files, options] of defects) assert.equal(scan(files, options).length, 1, `reported: ${label}`);
   const allowed = [
-    ['the repository', 'See https://github.com/pddczpl/ChatMCP/issues and git clone https://github.com/pddczpl/ChatMCP.git'],
+    ['the repository at its address', 'See https://github.com/pddczpl/DatGold-CodingAgent/issues and git clone https://github.com/pddczpl/DatGold-CodingAgent.git, then cd DatGold-CodingAgent'],
     ['the release files', 'Download ChatMCPSetup.exe, ChatMCPSetup.exe.sha256 and ChatMCP-Browser-Companion.zip'],
     ['the data folder', 'Hub data is in %LOCALAPPDATA%\\ChatMCP\\hub and the program in "$env:LOCALAPPDATA\\Programs\\ChatMCP"'],
     ['the request header', "headers: { 'X-ChatMCP-Request': 'local-dashboard' }"],

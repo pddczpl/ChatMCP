@@ -25,10 +25,10 @@ What it would take, in short: a sign-in method the registry accepts (a terminal 
   "name": "DatGold",
   "version": "0.0.0",
   "description": "Drive the DatGold Hub from your editor: its tools, permission modes and protections, with approvals answered in the editor.",
-  "repository": "https://github.com/pddczpl/ChatMCP",
+  "repository": "https://github.com/pddczpl/DatGold-CodingAgent",
   "authors": ["Phan Danh Dat"],
   "license": "Apache-2.0",
-  "license_url": "https://github.com/pddczpl/ChatMCP/blob/main/LICENSE",
+  "license_url": "https://github.com/pddczpl/DatGold-CodingAgent/blob/main/LICENSE",
   "distribution": {
     "binary": {
       "windows-x86_64": { "archive": "https://example.invalid/not-yet-published.zip", "cmd": "./runtimes/node/node.exe", "args": ["DATGOLD-HUB/lib/acp/agent.mjs"] }

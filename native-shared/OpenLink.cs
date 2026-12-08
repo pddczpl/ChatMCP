@@ -25,10 +25,16 @@ internal static class OpenLink
 
     /// <summary>The only pages a page may send the person to outside the app: the release pages of this project on GitHub.</summary>
     internal const string ExternalHost = "github.com";
-    internal const string ExternalPathPrefix = "/pddczpl/ChatMCP/releases/";
+    internal const string ExternalPathPrefix = "/pddczpl/DatGold-CodingAgent/releases/";
+    /// <summary>
+    /// The same folder under the name the repository had until 2026-12-09 (docs/NAMING.md). GitHub redirects it to the folder above, and a page or a saved notice of an earlier version may still
+    /// carry it, so it stays accepted for a while, by exactly the same rules. That name is never to be given to another repository.
+    /// </summary>
+    internal const string FormerPathPrefix = "/pddczpl/ChatMCP/releases/";
 
     /// <summary>
-    /// Whether <paramref name="uri"/> is a release page of the project (https://github.com/pddczpl/ChatMCP/releases/...) that may open in the SYSTEM browser, and the address to open: the one
+    /// Whether <paramref name="uri"/> is a release page of the project (https://github.com/pddczpl/DatGold-CodingAgent/releases/..., or the same folder under the former name of the repository) that
+    /// may open in the SYSTEM browser, and the address to open: the one
     /// that was parsed (AbsoluteUri), never the text that came in, so that this check and the browser cannot read a dot segment, an encoded slash or a host differently. https only; the host
     /// exactly github.com (no subdomain, no trailing dot, no look-alike letters); no user name, no password and no port, not even the default one; the path inside the releases folder, with the
     /// owner and the repository in the letter case the project uses; no backslash, no dot segment, no segment named download and no encoded slash or backslash anywhere in it (a page of a release, never a file to
@@ -57,7 +63,8 @@ internal static class OpenLink
             var plain = Uri.UnescapeDataString(segment);
             if (plain == "." || plain == ".." || plain.Equals("download", StringComparison.OrdinalIgnoreCase)) return false;
         }
-        if (!parsed.AbsolutePath.StartsWith(ExternalPathPrefix, StringComparison.Ordinal)) return false;
+        var path = parsed.AbsolutePath;
+        if (!path.StartsWith(ExternalPathPrefix, StringComparison.Ordinal) && !path.StartsWith(FormerPathPrefix, StringComparison.Ordinal)) return false;
         absoluteUri = parsed.AbsoluteUri;
         return true;
     }

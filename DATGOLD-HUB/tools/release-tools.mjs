@@ -17,7 +17,7 @@ import path from 'node:path';
 import { LIMITS, parseManifest } from '../lib/update-check.mjs';
 import { KEY_FILE, SIGNATURE_ASSET, keyIdOf, loadReleaseKeys, signManifest, signatureFileText, verifyManifest } from '../lib/release-signature.mjs';
 
-export const UPLOAD_REPOSITORY = 'pddczpl/ChatMCP';
+export const UPLOAD_REPOSITORY = 'pddczpl/DatGold-CodingAgent';
 export const KEY_PATH_VARIABLE = 'DATGOLD_RELEASE_KEY';
 export const KEY_PASSPHRASE_VARIABLE = 'DATGOLD_RELEASE_KEY_PASSPHRASE';
 const TAG = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;

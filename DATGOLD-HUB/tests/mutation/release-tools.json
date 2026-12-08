@@ -316,7 +316,7 @@
       "patches": [
         {
           "file": "tools/release-tools.mjs",
-          "old": "export const UPLOAD_REPOSITORY = 'pddczpl/ChatMCP';",
+          "old": "export const UPLOAD_REPOSITORY = 'pddczpl/DatGold-CodingAgent';",
           "new": "export const UPLOAD_REPOSITORY = 'someone/else';"
         }
       ]

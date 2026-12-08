@@ -162,24 +162,24 @@ try {
 
   // ------------------------------------------------------------------------------------------------------------------------------- 3. the address and the redirects
   {
-    assert.equal(FEED_URL, 'https://github.com/pddczpl/ChatMCP/releases/latest/download/RELEASE-MANIFEST.json', 'the feed is the stable address of the Latest non-pre-release');
+    assert.equal(FEED_URL, 'https://github.com/pddczpl/DatGold-CodingAgent/releases/latest/download/RELEASE-MANIFEST.json', 'the feed is the stable address of the Latest non-pre-release');
     assert.deepEqual([...FEED_HOSTS], ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com']);
-    assert.equal(NOTES_URL_PREFIX, 'https://github.com/pddczpl/ChatMCP/releases/tag/v');
-    assert.equal(notesUrlFor('3.10.3'), 'https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.3');
+    assert.equal(NOTES_URL_PREFIX, 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v');
+    assert.equal(notesUrlFor('3.10.3'), 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3');
     assert.equal(notesUrlFor('3.10.3-rc.1'), null, 'a link is made for a release version only');
     assert.equal(notesUrlFor('../../x'), null);
     assert.equal(notesUrlFor(undefined), null);
     assert.equal(checkedFeedUrl(FEED_URL), FEED_URL);
     for (const loopback of ['http://127.0.0.1:1234/a/b.json', 'https://localhost:9/x', 'http://[::1]:80/x', 'http://localhost/RELEASE-MANIFEST.json']) assert.equal(checkedFeedUrl(loopback), new URL(loopback).href, `a loopback address may stand in: ${loopback}`);
-    for (const bad of ['https://evil.example/RELEASE-MANIFEST.json', 'http://github.com/pddczpl/ChatMCP/releases/latest/download/RELEASE-MANIFEST.json', 'https://github.com/other/repo/releases/latest/download/RELEASE-MANIFEST.json',
-      `${FEED_URL}?token=1`, `${FEED_URL}#x`, 'https://user:pw@github.com/pddczpl/ChatMCP/releases/latest/download/RELEASE-MANIFEST.json', 'http://127.0.0.1:1/x?token=1', 'http://user@127.0.0.1:1/x', 'http://127.0.0.1.evil.example/x',
-      'http://127.0.0.2:1/x', 'ftp://127.0.0.1/x', 'file:///C:/x', 'javascript:alert(1)', 'not a url', '', 'https://github.com.evil.example/x', 'https://github.com:8443/pddczpl/ChatMCP/releases/latest/download/RELEASE-MANIFEST.json', null, undefined, 5]) {
+    for (const bad of ['https://evil.example/RELEASE-MANIFEST.json', 'http://github.com/pddczpl/DatGold-CodingAgent/releases/latest/download/RELEASE-MANIFEST.json', 'https://github.com/other/repo/releases/latest/download/RELEASE-MANIFEST.json',
+      `${FEED_URL}?token=1`, `${FEED_URL}#x`, 'https://user:pw@github.com/pddczpl/DatGold-CodingAgent/releases/latest/download/RELEASE-MANIFEST.json', 'http://127.0.0.1:1/x?token=1', 'http://user@127.0.0.1:1/x', 'http://127.0.0.1.evil.example/x',
+      'http://127.0.0.2:1/x', 'ftp://127.0.0.1/x', 'file:///C:/x', 'javascript:alert(1)', 'not a url', '', 'https://github.com.evil.example/x', 'https://github.com:8443/pddczpl/DatGold-CodingAgent/releases/latest/download/RELEASE-MANIFEST.json', null, undefined, 5]) {
       assert.throws(() => checkedFeedUrl(bad), { code: 'update_feed_refused' }, `the feed may not be ${JSON.stringify(bad)}`);
     }
     ok('the feed is the one fixed GitHub address; only a loopback address may stand in for it, never with a login, a query or a fragment; notesUrlFor builds the link from a release version alone');
 
     const allowed = [
-      'https://github.com/pddczpl/ChatMCP/releases/download/v3.10.2/RELEASE-MANIFEST.json', 'https://release-assets.githubusercontent.com/github-production-release-asset/1413019619/24765420?X-Amz-Signature=a',
+      'https://github.com/pddczpl/DatGold-CodingAgent/releases/download/v3.10.2/RELEASE-MANIFEST.json', 'https://release-assets.githubusercontent.com/github-production-release-asset/1413019619/24765420?X-Amz-Signature=a',
       'https://objects.githubusercontent.com/github-production-release-asset-2e65be/1/2', 'https://GITHUB.COM/x', 'https://github.com:443/x',
     ];
     const refused = [
@@ -316,7 +316,7 @@ try {
     assert.equal(after.current, '3.10.2');
     assert.equal(after.latest, '3.10.3');
     assert.equal(after.available, true, 'a newer release is offered');
-    assert.equal(after.notesUrl, 'https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.3');
+    assert.equal(after.notesUrl, 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3');
     assert.equal(after.installerName, 'DatGoldSetup.exe', 'the name of the installer comes from the manifest');
     assert.equal(after.checkedAt, clock.now().toISOString());
     assert.equal(after.lastAttemptAt, clock.now().toISOString());
@@ -428,7 +428,7 @@ try {
 
   // ------------------------------------------------------------------------------------------------------------------------------- 5b. the signature of the manifest (a check is two request chains)
   {
-    const TAG = '/pddczpl/ChatMCP/releases/download/v3.10.3';
+    const TAG = '/pddczpl/DatGold-CodingAgent/releases/download/v3.10.3';
     const makeSigned = (overrides = {}) => make({ ...overrides, options: { feedUrl: signedFeed.url, releaseKeys: trusted, ...overrides.options } });
     /** Serves this release as the owner published it: signed by the owner's key, unless a test sets the signature itself. */
     const publish = (overrides = {}, publishOptions) => { signedFeed.mode('chain'); signedFeed.signature.mode('chain'); signedFeed.signature.set(null); signedFeed.publish(feedManifest({ version: '3.10.3', ...overrides }), publishOptions); };
@@ -448,7 +448,7 @@ try {
     assert.deepEqual([hostileSignature.signature, hostileSignature.kid, hostileSignature.installerBytes], [null, null, null], 'a saved file that says "valid" is not believed');
     assert.deepEqual([valid.update.signature, valid.update.kid, valid.update.error, valid.update.available, valid.update.latest, valid.update.installerName, valid.update.installerBytes], ['valid', owner.kid, null, true, '3.10.3', 'DatGoldSetup.exe', 232753314]);
     assert.deepEqual(paths(), [
-      '/pddczpl/ChatMCP/releases/latest/download/RELEASE-MANIFEST.json', `${TAG}/RELEASE-MANIFEST.json`, '/github-production-release-asset/1413019619/24765420',
+      '/pddczpl/DatGold-CodingAgent/releases/latest/download/RELEASE-MANIFEST.json', `${TAG}/RELEASE-MANIFEST.json`, '/github-production-release-asset/1413019619/24765420',
       `${TAG}/RELEASE-MANIFEST.json.sig`, '/github-production-release-asset/1413019619/24765421',
     ], 'a check is two chains of requests: the manifest (three hops), then its signature at the address of the tag the manifest names (two hops)');
     const names = new Set();
@@ -562,7 +562,7 @@ try {
     assert.ok(paths().includes(`${TAG}/RELEASE-MANIFEST.json.sig`) && paths().every((path) => !path.includes('x.sig') && !path.includes('y.sig')));
     for (const [feedUrl, version, name] of [[FEED_URL, '3.11.0', 'RELEASE-MANIFEST.json.sig'], [signedFeed.url, '3.11.0', 'DatGoldSetup.exe']]) {
       const address = releaseAssetUrl(feedUrl, version, name);
-      assert.equal(address, `${feedUrl === FEED_URL ? 'https://github.com' : new URL(feedUrl).origin}/pddczpl/ChatMCP/releases/download/v${version}/${name}`);
+      assert.equal(address, `${feedUrl === FEED_URL ? 'https://github.com' : new URL(feedUrl).origin}/pddczpl/DatGold-CodingAgent/releases/download/v${version}/${name}`);
     }
     for (const version of ['3.11', '3.11.0-rc.1', '../x', '', 'v3.11.0', null]) assert.throws(() => releaseAssetUrl(FEED_URL, version, 'x.sig'), { code: 'update_feed_refused' }, `a version of ${JSON.stringify(version)} makes no address`);
     for (const name of ['', '../x.exe', 'a/b.exe', 'a\\b.exe', 'a:b.exe', '.hidden', `${'a'.repeat(129)}.exe`, null]) assert.throws(() => releaseAssetUrl(FEED_URL, '3.11.0', name), { code: 'update_feed_refused' }, `a name of ${JSON.stringify(name)} makes no address`);
@@ -626,7 +626,7 @@ try {
     // a new process: the notice is known before a single request is made
     const second = make({ directory, clock: first.clock });
     const loaded = await second.checker.load();
-    assert.deepEqual([loaded.latest, loaded.available, loaded.installerName, loaded.notesUrl, loaded.checkedAt, loaded.error], ['3.10.3', true, 'DatGoldSetup.exe', 'https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.3', first.clock.now().toISOString(), null]);
+    assert.deepEqual([loaded.latest, loaded.available, loaded.installerName, loaded.notesUrl, loaded.checkedAt, loaded.error], ['3.10.3', true, 'DatGoldSetup.exe', 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3', first.clock.now().toISOString(), null]);
     assert.equal(feed.requests.length, requestsBefore, 'and it was known without a request');
     // an update that was installed since: the same file, no notice
     for (const [current, expected] of [['3.10.3', false], ['3.11.0', false], ['3.10.2', true], ['3.10.3-rc.1', true]]) {
@@ -644,7 +644,7 @@ try {
     const sanitized = make({ directory, clock: first.clock });
     const state = await sanitized.checker.load();
     assert.deepEqual([state.latest, state.available, state.installerName, state.checkedAt, state.lastAttemptAt, state.skippedVersion, state.error], ['3.10.4', true, null, null, null, null, null], 'a field that is wrong is dropped on its own; the rest is kept');
-    assert.equal(state.notesUrl, 'https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.4', 'the link is built from the version, whatever the file says');
+    assert.equal(state.notesUrl, 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.4', 'the link is built from the version, whatever the file says');
     for (const latest of ['3.10.4-rc.1', '3.10', 'x', 7, null, '../../x', `3.10.4${'0'.repeat(80)}`]) {
       fs.writeFileSync(path.join(directory, STATE_FILE), JSON.stringify({ version: 1, latest, checkedAt: first.clock.now().toISOString() }));
       const dropped = await make({ directory, clock: first.clock }).checker.load();
@@ -1186,7 +1186,7 @@ try {
     assert.match(good.output, new RegExp(`release:\\s+${exactly(NEXT_PATCH)}\\s+commit 0123456789abcdef0123456789abcdef01234567`));
     assert.match(good.output, /installer:\s+DatGoldSetup\.exe/);
     assert.match(good.output, new RegExp(`verdict:\\s+the Hub would offer ${exactly(NEXT_PATCH)} \\(newer than ${exactly(RUNNING)}\\)`));
-    assert.match(good.output, new RegExp(`notes link:\\s+https://github\\.com/pddczpl/ChatMCP/releases/tag/v${exactly(NEXT_PATCH)}`));
+    assert.match(good.output, new RegExp(`notes link:\\s+https://github\\.com/pddczpl/DatGold-CodingAgent/releases/tag/v${exactly(NEXT_PATCH)}`));
     assert.match(good.output, /OK: the Hub reads this answer\./);
     feed.mode('status', { status: 503 });
     const bad = await runLive([], { CHATMCP_UPDATE_FEED_URL: feed.url });

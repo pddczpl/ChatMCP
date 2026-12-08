@@ -7,7 +7,7 @@ import { NOTES_PREFIX, appliedView, applyErrorGroup, applyReducer, applyView, au
 // Plain functions, so the words and the rules are pinned without a browser.
 const update = (overrides = {}) => ({
   current: '3.10.2', latest: '3.10.3', available: true, checkedAt: '2026-10-26T12:00:00.000Z', lastAttemptAt: '2026-10-26T12:00:00.000Z',
-  notesUrl: 'https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.3', installerName: 'DatGoldSetup.exe', installerBytes: 232753314, signature: null, kid: null, skippedVersion: null, error: null, checking: false,
+  notesUrl: 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3', installerName: 'DatGoldSetup.exe', installerBytes: 232753314, signature: null, kid: null, skippedVersion: null, error: null, checking: false,
   manualCheckAfter: '2026-10-26T12:01:00.000Z', nextAutomaticCheckAt: null, autoCheck: { enabled: true, saved: true, needsChoice: false }, download: { state: 'idle' }, ...overrides,
 });
 /** A release whose signature checked, so that it can be downloaded. */
@@ -31,15 +31,15 @@ test('the strip under the header is the question while it is unanswered, then th
 });
 
 test('a link to the notes is trusted only when it is the page of the tag of the release on offer', () => {
-  assert.equal(NOTES_PREFIX, 'https://github.com/pddczpl/ChatMCP/releases/tag/v');
-  assert.equal(safeNotesUrl(update()), 'https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.3');
+  assert.equal(NOTES_PREFIX, 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v');
+  assert.equal(safeNotesUrl(update()), 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3');
   const bad = [
-    'https://evil.example/pddczpl/ChatMCP/releases/tag/v3.10.3', 'http://github.com/pddczpl/ChatMCP/releases/tag/v3.10.3', 'https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.4', 'https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.3/',
-    'https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.3?x=1', 'https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.3#x', 'https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.3 ', 'https://github.com.evil.example/pddczpl/ChatMCP/releases/tag/v3.10.3',
-    'https://user@github.com/pddczpl/ChatMCP/releases/tag/v3.10.3', 'javascript:alert(1)', 'data:text/html,x', '/releases/tag/v3.10.3', '', null, undefined, 5,
+    'https://evil.example/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3', 'http://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3', 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.4', 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3/',
+    'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3?x=1', 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3#x', 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3 ', 'https://github.com.evil.example/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3',
+    'https://user@github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3', 'javascript:alert(1)', 'data:text/html,x', '/releases/tag/v3.10.3', '', null, undefined, 5,
   ];
   for (const url of bad) assert.equal(safeNotesUrl(update({ notesUrl: url })), null, `not trusted: ${JSON.stringify(url)}`);
-  assert.equal(safeNotesUrl(update({ latest: null, notesUrl: 'https://github.com/pddczpl/ChatMCP/releases/tag/v3.10.3' })), null, 'a link with no release it belongs to');
+  assert.equal(safeNotesUrl(update({ latest: null, notesUrl: 'https://github.com/pddczpl/DatGold-CodingAgent/releases/tag/v3.10.3' })), null, 'a link with no release it belongs to');
   assert.equal(safeNotesUrl(null), null);
   assert.equal(safeNotesUrl({}), null);
 });

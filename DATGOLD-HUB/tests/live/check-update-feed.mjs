@@ -3,7 +3,7 @@
 //
 //     node DATGOLD-HUB/tests/live/check-update-feed.mjs
 //
-// It asks GitHub (one GET of https://github.com/pddczpl/ChatMCP/releases/latest/download/RELEASE-MANIFEST.json, with its two redirects), so CI never runs it. Everything else about the
+// It asks GitHub (one GET of https://github.com/pddczpl/DatGold-CodingAgent/releases/latest/download/RELEASE-MANIFEST.json, with its two redirects), so CI never runs it. Everything else about the
 // update notice is tested against a stand-in for GitHub (tests/verify-update-check.mjs, tests/verify-e2e-update-check.mjs); this is the one place where the real answer is looked at, and the
 // place to look again when something changes upstream: the name of the installer, a new host in the redirects, a new key in the manifest.
 //
