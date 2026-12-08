@@ -151,7 +151,7 @@ Known subtotal: 0.0000125 USD. The pack says that this does not cover every call
 
 No amount in Vietnamese dong: no exchange rate was given, and none is built in or fetched.
 
-Cost per verified criterion: not recorded in this pack. A v0.1 statement holds one cost for the whole run, and it is not divided here.
+Cost per verified criterion: unknown. The known subtotal does not cover every call, and a part of a cost is not divided as if it were the whole.
 
 ### Integrity level and limitations
 

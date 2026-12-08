@@ -9,7 +9,7 @@
 //   3. numbers, dates and money: no locale, exact decimals, a rate only when the caller gives one with its date and source;
 //   4. the diff stat: counts from the patch itself, strict (a patch it does not understand has no counts), hunk lines that look like headers;
 //   5. the report: the verdict from the statuses, each section, and an honest sentence where the pack holds nothing (egress, permissions,
-//      cost per criterion, check changes, the ledger, the patch of a statement alone);
+//      check changes, the ledger, the patch of a statement alone); the cost per verified criterion, or why there is none;
 //   6. golden reports: 2 packs x 2 languages x 2 formats, byte for byte;
 //   7. hostile texts: every one in every text field of a statement, both formats, both languages, read back with an HTML tokenizer and a
 //      Markdown reader written here (code spans and table cells by the rules of cmark-gfm and of markdown-it): only the report's own tags,
@@ -685,8 +685,18 @@ const SECTIONS = ['subject', 'criteria', 'receipts', 'diff', 'tamper', 'permissi
   assert.match(euro, /2 EUR/);
   assert.match(euro, says('cost.not_usd'), 'the rate is for US dollars');
   assert.doesNotMatch(euro, /50,800/);
-  for (const cost of ['unknown', { currency: 'USD', knownSubtotal: 3, complete: true }]) assert.match(costOf(cost, { vnd }), says('cost.per_criterion'), 'a cost per criterion is not in a v0.1 pack');
-  assert.doesNotMatch(costOf({ currency: 'USD', knownSubtotal: 3, complete: true }), /\b1 USD|1\.5 USD/, 'and is not made up by a division');
+  // the cost per verified criterion (pod-31, lib/proof/cost.mjs; every case of it in verify-proof-cost): the pack has two evidenced criteria
+  // and one the owner accepted, which does not count
+  const divided = costOf({ currency: 'USD', knownSubtotal: 3, complete: true }, { vnd });
+  assert.match(divided, /Cost per verified criterion: 1\.5 USD, the cost of the whole run divided by the number of evidenced criteria \(2\)\./);
+  assert.match(divided, /In Vietnamese dong: 38,100 VND per verified criterion, at the rate above\./);
+  assert.match(divided, says('cost.per.meaning'), 'said to be a plain division');
+  assert.doesNotMatch(divided, /\b1 USD,/, 'an owner acceptance is not a verified criterion');
+  assert.match(costOf({ currency: 'USD', knownSubtotal: 3, complete: true }, { lang: 'vi' }), /Chi phí cho mỗi tiêu chí được kiểm chứng: 1,5 USD/);
+  assert.match(costOf('unknown', { vnd }), says('cost.per.cost_unknown'));
+  assert.match(incomplete, says('cost.per.cost_incomplete'));
+  assert.doesNotMatch(incomplete, says('cost.per.meaning'), 'a known subtotal is not divided');
+  assert.match(sectionOf(md(statementAlone(variant('evidenced', (p) => { p.criteria = []; p.acceptance = { baselineSha256: null, trusted: false, edited: false }; }))), 'section.cost'), says('cost.per.no_verified_criterion'));
 
   // integrity and how to verify
   const integrity = sectionOf(hostileBody, 'section.integrity');
@@ -721,7 +731,7 @@ const SECTIONS = ['subject', 'criteria', 'receipts', 'diff', 'tamper', 'permissi
     p.acceptance.trusted = false;
     for (const criterion of p.criteria) if (criterion.kind === 'checks') { criterion.status = 'unverified'; criterion.reasons = [{ code: 'acceptance_untrusted', check: null, detail: null }]; }
   }))), 'section.subject'), says('subject.untrusted'));
-  ok(`the report: ${VERDICTS.length} verdicts, ${SECTIONS.length} sections in both languages and formats; what a pack does not hold is said (egress, permissions, ledger, patch, check changes, cost per criterion, VND without a rate)`);
+  ok(`the report: ${VERDICTS.length} verdicts, ${SECTIONS.length} sections in both languages and formats; what a pack does not hold is said (egress, permissions, ledger, patch, check changes, VND without a rate); the cost per verified criterion, or why there is none`);
 }
 
 // =====================================================================================================================

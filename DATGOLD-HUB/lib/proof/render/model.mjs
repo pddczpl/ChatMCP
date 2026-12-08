@@ -6,6 +6,7 @@
 // a text read from a file of the pack (the criteria, the paths of the patch) is masked as the statement's own texts are: a report is posted.
 import { maskSecrets } from '../../permissions.mjs';
 import { AcceptanceError, parseAcceptance } from '../acceptance.mjs';
+import { COST_UNIT, costPerCriterion } from '../cost.mjs';
 import { sha256Hex } from '../ledger.mjs';
 import { AGENT_CHANGE_SCHEMA, SUBJECT_NAMES, statementDigest, validateStatement } from '../pack.mjs';
 import { diffStat } from './diffstat.mjs';
@@ -295,8 +296,17 @@ class Builder {
         blocks.push(para(amount === null ? this.t('cost.vnd_small', rate) : this.t('cost.vnd', { ...rate, amount: text(amount) })));
       }
     }
-    blocks.push(note(this.t('cost.per_criterion')));
-    return blocks;
+    return [...blocks, ...this.perCriterion(costPerCriterion(cost, this.predicate.criteria, { vndRate: this.vnd?.rate ?? null }))];
+  }
+
+  /** The cost per verified criterion (../cost.mjs): a plain division of the whole run's cost, said to be one; why there is none. */
+  perCriterion(per) {
+    if (!per.known) return [note(this.t(`cost.per.${per.reason}`))];
+    const money = (value) => text(`${formatDecimal(value, this.lang)} ${per.currency}`);
+    const params = { n: per.verified, unit: money(COST_UNIT) };
+    const blocks = [para(per.belowUnit ? this.t('cost.per.small', params) : this.t(per.exact ? 'cost.per.exact' : 'cost.per.rounded', { ...params, amount: money(per.amount) }))];
+    if (per.vnd !== null) blocks.push(para(per.vnd.belowOne ? this.t('cost.per.vnd_small') : this.t('cost.per.vnd', { amount: text(formatInteger(per.vnd.amount, this.lang)) })));
+    return [...blocks, note(this.t('cost.per.meaning'))];
   }
 
   integrity() {

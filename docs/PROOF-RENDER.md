@@ -11,6 +11,7 @@ describes the **report** made of one for people: Markdown for a pull request com
 | `i18n.mjs` | the dictionary (`en`, `vi`) |
 | `text.mjs` | how a text of a pack is made visible; numbers, durations and money without a locale; the rate |
 | `diffstat.mjs` | the diff stat, counted from the patch |
+| `../cost.mjs` | `costPerCriterion(cost, criteria, {vndRate})`: the cost per verified criterion (pod-31), worked out from the pack's cost and the statuses of its criteria ([below](#cost-per-verified-criterion)) |
 
 From the command line: `chatmcp verify show --pack <file> [--format md|html] [--lang en|vi] [--out <file>]` ([PROOF-CLI.md](PROOF-CLI.md), "`show`").
 
@@ -51,7 +52,7 @@ ends with the commands that check and reproduce that pack.
 | Permission decisions | the counts by decision | no permission record: that does not say that nothing was asked |
 | Uncertain events | the events, and how many the pack leaves out | no ledger; none recorded is what was written down, not a proof |
 | Data sent out (Companion) | **not recorded in this pack**: a v0.1 statement has no field for it (pod-27). `outbound` records in the ledger of a pack are counted, not read | |
-| Cost | the run's cost, or the known subtotal, or unknown; in dong at a rate the caller gives | **the cost per verified criterion is not recorded in this pack** (pod-31): a v0.1 statement holds one cost for the whole run, and it is not divided here |
+| Cost | the run's cost, or the known subtotal, or unknown; in dong at a rate the caller gives; the **cost per verified criterion** (pod-31): the whole run's cost divided by the number of `evidenced` criteria, said to be a plain division ([below](#cost-per-verified-criterion)) | a cost that is unknown or does not cover every call, or no `evidenced` criterion: no amount per criterion, and the sentence says which |
 | Integrity level and limitations | `unconfined`, unsigned, the ledger's chain, every limitation the pack names, what the tree ids leave out | |
 | How to verify | the statement digest to compare, and the `chatmcp verify` commands | without a base commit or a plain file name it says what to fill in |
 
@@ -78,6 +79,39 @@ caller gives: `vnd: {rate, date, source}`, or `--vnd-rate 25400 --vnd-rate-date 
 date and the source stand beside the amount with the note that nobody checked the rate. There is no built-in rate and none is ever fetched.
 Without a rate the report says so. The amount is whole dong, rounded half up, computed exactly (decimal, not floating point); less than half a
 dong is "less than 1 VND".
+
+### Cost per verified criterion
+
+`lib/proof/cost.mjs` (plan task pod-31) works it out when a report is made, from what a v0.1 pack already records: the cost of the whole run
+(`predicate.cost`) and the status of each criterion. The statement has no field for it and none is added: the schema stays v0.1 (a migration of
+the receipts and acceptance schema is a later task, pod-43).
+
+**What it is.** The cost of the whole run divided by the number of criteria whose status is `evidenced`: their checks passed on the final
+tree. It is a **plain division**, and the report says so: it is not what any one criterion cost. The pack records one cost for the whole
+run, and nothing in it says which model calls served which criterion, so no share is ever attributed to a criterion.
+
+- **What counts.** Only `evidenced` criteria. A criterion the owner accepted (`owner_accepted`) does **not** count: the owner's word stands
+  in for checks that did not verify it. `unverified`, `failed`, `stale` and `checks_modified` do not count either. A criterion counts the
+  same whatever the verdict of the pack: a pack whose verdict is `failed` can still have a cost per verified criterion.
+- **When there is none.** The first that holds, in this order, is the reason, and the report says it as a sentence:
+  `cost_unknown` (the pack records no cost), `cost_incomplete` (a known subtotal that does not cover every call: a part of a whole nobody
+  knows is not divided as if it were the whole; the subtotal itself stays shown above it), `no_verified_criterion` (no `evidenced`
+  criterion: nothing is divided by zero, not even a cost of 0).
+- **Rounding.** The quotient is worked out exactly from the decimal digits of the pack's number as ECMAScript prints it (BigInt, never a
+  floating-point division) and rounded **half up to 8 decimals**, `0.00000001`: the finest unit of a complete cost that a pack is made
+  with (the Hub's cost ledger, `lib/model-cost.mjs`, keeps 8 decimals; `--cost-usd` takes at most 6; the `claude` adapter's cost, which can
+  have more, is never complete), so more decimals would look more exact than what was divided. Trailing zeros are not written. An amount that is the quotient itself is shown as it is; one that the rounding changed is shown as "about ..., rounded
+  half up to 0.00000001". A quotient above 0 that rounds to 0 is **never shown as 0**: it is "more than 0 but less than 0.00000001". A
+  cost of 0 is 0 per criterion, exactly. The 8 decimals are the same whatever the currency.
+- **Dong.** Only for a cost in US dollars and only at the rate the caller gives (the same `vnd` as above): whole dong, half up, worked out
+  from the exact quotient times the rate, never from the rounded amount; less than half a dong is "less than 1 VND".
+- **What it does not claim.** That a criterion cost that much; that the cost is right (the pack's cost is what its maker recorded: the
+  Hub prices calls at the owner's rates, `--cost-usd` is what a person states: [PROOF-CLI.md](PROOF-CLI.md), "Cost"); that an `evidenced`
+  criterion is correct beyond its checks.
+
+`costPerCriterion(cost, criteria, {vndRate})` returns `{known, reason, currency, knownSubtotal, verified, amount, exact, belowUnit, vnd}`:
+`amount` is decimal text (a point, no grouping; null when `belowUnit`), `vnd` is `{amount, exact, belowOne}` or null. It throws `TypeError`
+for what a statement does not hold.
 
 ### Diff stat
 
