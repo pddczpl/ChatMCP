@@ -907,16 +907,17 @@ function logFileOf(args) {
 
 export async function main(args = process.argv.slice(2), env = process.env) {
   const options = parseArguments(args, env);
+  searchProgramsOnPathOnly();
   if (options.mcpStdio) {
     // The stdio bridge for MCP clients such as Claude Desktop (lib/mcp/stdio-bridge.mjs, docs/MCP-SERVER.md): it relays to the Hub that already
     // runs for the data folder. No Hub starts here, nothing listens, nothing is written, and stdout carries JSON-RPC only. Once stdin ends the
-    // process ends, also when a socket of the HTTP client would keep it a little longer.
+    // process ends, also when a socket of the HTTP client would keep it a little longer. The programs it asks (who holds a port, the access list
+    // of a token file) are looked for on PATH only, as the Hub's are.
     const { runStdioBridge } = await import('./lib/mcp/stdio-bridge.mjs');
     await runStdioBridge({ hubDirectory: options.stateDir, tokenFile: options.tokenFile, env, bundleRoot: BUNDLE_ROOT });
     setTimeout(() => process.exit(0), 1000).unref();
     return;
   }
-  searchProgramsOnPathOnly();
   // The secret belongs to this process alone: take it, then remove it from the environment every child (agent tools,
   // terminals, the language servers) would otherwise inherit. The token of the MCP server's clients is the clients' (the stdio bridge reads
   // it): an owner who set it for the whole account gives it to the Hub too, and the Hub's agents must not see it either.
