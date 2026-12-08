@@ -1,6 +1,6 @@
 # Session resume: the history journal
 
-When you continue a conversation (Tiếp tục, or the Hub's own auto-resume after a restart), the next run starts from the conversation the model really had: the messages, the tool calls and the tool results of the earlier runs, under their own call ids. Until this change a continued run started from a "conversation checkpoint", a text of at most 48,000 characters that summarised the earlier prompts and events; the model lost the real tool results. This page describes how the history is kept and read back (phase P9, task ac-17) and what a continued run shows about the way it started: the `resumed_from_transcript` event, `resumeMode` and the chip on the page (task ac-18, [below](#what-a-continued-run-shows)). The test that kills a real Hub process is ac-19.
+When you continue a conversation (Tiếp tục, or the Hub's own auto-resume after a restart), the next run starts from the conversation the model really had: the messages, the tool calls and the tool results of the earlier runs, under their own call ids. Until this change a continued run started from a "conversation checkpoint", a text of at most 48,000 characters that summarised the earlier prompts and events; the model lost the real tool results. This page describes how the history is kept and read back (phase P9, task ac-17) and what a continued run shows about the way it started: the `resumed_from_transcript` event, `resumeMode` and the chip on the page (task ac-18, [below](#what-a-continued-run-shows)). A real Hub process killed and started again is tested by `tests/verify-session-resume-hub.mjs` (task ac-19, [below](#a-real-hub-killed-and-started-again)).
 
 ## What is written
 
@@ -15,7 +15,9 @@ Every item that enters the model history of a run (the `HistoryLedger`, `DATGOLD
 
 A tool result is written once. The Hub already writes the whole result of a call as a `tool_result_full` record (a router answer such as `mcp_catalog` as a `catalog_result` record) before the history item; the history item is then only a reference, `{"type":"function_call_output","call_id":"…","output_ref":"tool_result_full"}`, and the output the model saw is made again from that record when the journal is read. An error the runner answers itself (bad arguments, an unknown tool name) has no such record and is written as it is.
 
-`counters` holds the counters a later resume must restore: `hookBlocks` (the Stop / SubagentStop / TaskCompleted budget of the run: `limit`, `used`, `byEvent`), `noticeTurns` (final answers held back for the notice of a background agent) and `doneGate`, which is always `null`: the Hub has no done-gate yet and the field is reserved. A history record carries them only where they changed, so the feedback of a hook and the count it raised are on the same line. ac-17 writes and reads them. Restoring them in a resumed run is not done: a resumed run starts counters of its own (ac-18 built the event and the chip, not this; it is open).
+`counters` records the counters of the run: `hookBlocks` (the Stop / SubagentStop / TaskCompleted budget of the run: `limit`, `used`, `byEvent`; `null` until the run's first final answer), `noticeTurns` (final answers held back for the notice of a background agent) and `doneGate`, which is always `null` (reserved). A history record carries them only where they changed, so the feedback of a hook and the count it raised are on the same line. ac-17 writes and reads them.
+
+They are a record, and a resumed run does not restore them: every one of them is a count of one run, and a continued run, after a stop or after a Hub that died, is a new run with counters of its own. The hook budget is per run ([HOOKS.md](HOOKS.md): "The next run of the conversation has a budget of its own"), so a hook that blocked in the run the Hub was killed in sees the first answer of the resumed run as a first answer (`stop_hook_active: false`) and has its whole budget again; the done-gate counts its rounds per run in memory ([PROOF-GATE.md](PROOF-GATE.md): "The next run of the conversation has rounds of its own"), which is why `doneGate` stays `null`; `noticeTurns` is a count of the run's own loop. What the earlier run was told is not lost: the feedback of a hook and the message of the gate are items of the history and are replayed with it. (ac-17 left this open; ac-19 settled it this way and pinned it on a killed Hub, [below](#a-real-hub-killed-and-started-again). Carrying a budget over would be a change of HOOKS.md and PROOF-GATE.md first.)
 
 ## What is read back
 
@@ -72,6 +74,24 @@ A task written before the journal existed (3.11.2 and earlier, v3.9.0 included) 
 
 **Plan mode.** A plan-mode task (docs/PLAN-MODE.md) is resumed like any other and stays read-only: its policy is held on the gate from the start of the run (and by a Hub that loads it, from the moment it loads it), so a write of the resumed run is refused whether it continues after a stop, after a clean reload or after a Hub that died while the plan waited. The `exit_plan_mode` call that waited for an answer is in the cut turn and named as a call with no recorded result. `lib/permissions.mjs` needed no change for this.
 
+## A real Hub killed and started again
+
+(P9 ac-19.) `tests/verify-session-resume-hub.mjs` starts the Hub as a process of its own, kills it hard in the middle of a run and starts a second Hub on the same state folder. It kills only the Hub it started, by its own process handle: on Windows `taskkill /T /F` on that pid (its process tree: the command and the MCP server it started go with it), elsewhere SIGKILL of the Hub, then of its process group. No handler runs and no file is flushed. The model is the strict mock server on Chat Completions, and every request it got is checked.
+
+When the Hub dies, conversation [A] has made three calls that completed (`spawn_agent`, an MCP tool that answers 5 MiB, `read_file`), the owner's Stop hook has sent its answer back once, and `run_command` is running (`node slow.js`, which writes a line to `runs.txt` when it starts). The agent that [A] started has read a file and is waiting for the model. The suite checks:
+
+| what | how |
+|---|---|
+| outputs under their call ids | the first request of the resumed run carries the three outputs and their calls under the ids the model gave them, byte for byte what the model got before the kill |
+| a 5 MiB output | the MCP tool's answer (5,242,880 bytes of numbered lines) is in that request whole, its first and last line included |
+| no call replayed | the suite counts and prints the replayed calls: tool events of the resumed run under an id of the killed run, extra starts of `slow.js`, extra calls that reached the MCP server, tools run before the first resumed request. It must be 0 |
+| the ambiguous mutation | after the restart the task is `paused`, `process_interrupted`, `uncertain`; the command is in `unverifiedOperations` (once, and no longer the task's `pendingCall` when the resumed run starts) and not in the replayed history, and the note lists it under UNVERIFIED OPERATIONS with its arguments and under PRIOR CALLS WITH NO RECORDED RESULT |
+| the agent | it is `paused` (it waited for the model, nothing is uncertain); continued, its first request carries its read under its call id, and it completes |
+| what the dead Hub left | its instance lock (its pid) and the run marker of the task are still on disk after the kill; the second Hub takes the lock over and removes the marker, the workspace is not locked, and the conversation continues under the same id |
+| the counters | the block the Stop hook used in the killed run is journaled with its feedback (`used: 1`), and the feedback is replayed; in the resumed run the hook is asked with `stop_hook_active: false` and `chatmcp_blocks.used: 0`, and the run ends with a budget of its own, nothing used ([above](#what-is-written)) |
+
+Every wait is on a condition (a file on disk, a request at the mock, a state), never a fixed time. The kill has a bounded budget: three attempts, each waiting up to 10 seconds for the Hub to exit. A suite that fails once and then passes under `run-all.mjs --retry-failed-once`, as CI runs it, is reported as FLAKY, not PASS.
+
 ## Privacy and what is on disk
 
 - The journal holds the model history as the model saw it, **including your attachments** (pictures as base64, text files) and the messages the Hub wrote. Before this change, attachments were kept in memory only; they are now in `transcript.jsonl` of the task, in the same folder (owner-only permissions) as the full tool results, which were always there (THREAT-MODEL RR-6, RR-44).
@@ -80,8 +100,7 @@ A task written before the journal existed (3.11.2 and earlier, v3.9.0 included) 
 
 ## What is not verified here
 
-- The test of a real Hub process killed with `kill -9` and restarted (ac-19). `tests/verify-session-resume.mjs` copies the files of a running task while a call that writes is hanging and resumes from the copy in a new runner, which is what a dead Hub leaves; it does not kill a process.
-- Restoring the hook budget and the notice turns from the counters: not done (open).
+- The killed Hub (ac-19) runs on Chat Completions only, with one kill per test: a kill in the middle of writing a journal line is covered by the loader's own tests (`tests/verify-session-resume.mjs`, a torn last line), not by a real kill. `noticeTurns` and the done-gate are not exercised across a kill.
 - The chip in a real browser: `ui/tests/resume-chip.test.mjs` renders the real component and its words in both languages and checks that the conversation screen draws it; no end-to-end test of the page clicks through a continued conversation.
 - The rewind to step N (truncating the journal and linking the matching code checkpoint) is not built.
 - Real providers: the suite runs against the strict mock server (`tests/e2e/mock-model-server.mjs`) on Chat Completions, Responses, Anthropic and Gemini. Whether a real Anthropic model accepts a continued conversation whose last tool-use turn has no thinking block when thinking is on was not tried.

@@ -463,6 +463,229 @@
      "new": "if (error?.code === 'ENOTDIR') return null;"
     }
    ]
+  },
+  {
+   "name": "HC-no-service",
+   "what": "a Hub without a proof service is asked for a snapshot",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "  if (!service) return unknown('workspace_missing');\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "HC-other-folder",
+   "what": "the files of another folder are compared with the pack",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "  if (typeof workspace !== 'string' || folderKey(workspace) !== folderKey(service.root)) return unknown('other_workspace');\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "HC-no-workspace-named",
+   "what": "a pack whose ledger names no folder is compared with the open one",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "if (typeof workspace !== 'string' || folderKey(workspace) !== folderKey(service.root))",
+     "new": "if (typeof workspace === 'string' && folderKey(workspace) !== folderKey(service.root))"
+    }
+   ]
+  },
+  {
+   "name": "HC-unresolved",
+   "what": "a folder is compared as it was written, not resolved",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "const folderKey = (folder) => (process.platform === 'win32' ? path.resolve(folder).toLowerCase() : path.resolve(folder));",
+     "new": "const folderKey = (folder) => (process.platform === 'win32' ? String(folder).toLowerCase() : String(folder));"
+    }
+   ]
+  },
+  {
+   "name": "HC-case",
+   "what": "on Windows a folder in other capitals is another folder",
+   "platforms": [
+    "win32"
+   ],
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "const folderKey = (folder) => (process.platform === 'win32' ? path.resolve(folder).toLowerCase() : path.resolve(folder));",
+     "new": "const folderKey = (folder) => path.resolve(folder);"
+    }
+   ]
+  },
+  {
+   "name": "HC-active",
+   "what": "the files are compared while a run records in the folder",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "  if (service.active !== null) return unknown('run_in_progress');\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "HC-disabled",
+   "what": "a disabled proof service is asked for a snapshot",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "  if (service.disabled) return unknown('proof_unavailable');\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "HC-snapshot-first",
+   "what": "the snapshot is taken before the checks that refuse it",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "  if (service.active !== null) return unknown('run_in_progress');\n  if (service.disabled) return unknown('proof_unavailable');\n  const now = await service.currentTree().catch(() => null);",
+     "new": "  const now = await service.currentTree().catch(() => null);\n  if (service.active !== null) return unknown('run_in_progress');\n  if (service.disabled) return unknown('proof_unavailable');"
+    }
+   ]
+  },
+  {
+   "name": "HC-throw",
+   "what": "a snapshot that throws makes the answer fail",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "const now = await service.currentTree().catch(() => null);",
+     "new": "const now = await service.currentTree();"
+    }
+   ]
+  },
+  {
+   "name": "HC-no-tree",
+   "what": "no snapshot is taken to be the same tree",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "  if (!now) return unknown('snapshot_failed');\n",
+     "new": "  if (!now) return { state: 'same', reason: null, tree: null, at };\n"
+    }
+   ]
+  },
+  {
+   "name": "HC-algorithm",
+   "what": "trees of two algorithms are compared by id",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "if (after.treeAlgorithm !== tree.treeAlgorithm || after.objectFormat !== tree.objectFormat)",
+     "new": "if (after.objectFormat !== tree.objectFormat)"
+    }
+   ]
+  },
+  {
+   "name": "HC-format",
+   "what": "trees of two object formats are compared by id",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "if (after.treeAlgorithm !== tree.treeAlgorithm || after.objectFormat !== tree.objectFormat)",
+     "new": "if (after.treeAlgorithm !== tree.treeAlgorithm)"
+    }
+   ]
+  },
+  {
+   "name": "HC-not-comparable-tree",
+   "what": "a tree that cannot be compared is not shown",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "return unknown('not_comparable', tree);",
+     "new": "return unknown('not_comparable');"
+    }
+   ]
+  },
+  {
+   "name": "HC-always-same",
+   "what": "the files are always the pack's final tree",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "return { state: final === tree.tree ? 'same' : 'changed', reason: null, tree, at };",
+     "new": "return { state: 'same', reason: null, tree, at };"
+    }
+   ]
+  },
+  {
+   "name": "HC-before",
+   "what": "the files are compared with the tree the task started on",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "subject.name === 'workspace-tree-after').digest.gitTree;",
+     "new": "subject.name === 'workspace-tree-before').digest.gitTree;"
+    }
+   ]
+  },
+  {
+   "name": "HQ-value",
+   "what": "tree= takes any value",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "if (values.has('tree') && (values.get('tree') !== NOW || format !== 'json'))",
+     "new": "if (values.has('tree') && format !== 'json')"
+    }
+   ]
+  },
+  {
+   "name": "HQ-report",
+   "what": "a report is asked to compare the files",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "if (values.has('tree') && (values.get('tree') !== NOW || format !== 'json'))",
+     "new": "if (values.has('tree') && values.get('tree') !== NOW)"
+    }
+   ]
+  },
+  {
+   "name": "HQ-always",
+   "what": "the files are compared when nobody asked",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "run: number('run', null), now: values.has('tree') };",
+     "new": "run: number('run', null), now: true };"
+    }
+   ]
+  },
+  {
+   "name": "HQ-unknown-key",
+   "what": "tree is not a key of the route",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "const QUERY = new Set(['format', 'lang', 'from', 'limit', 'run', 'tree']);",
+     "new": "const QUERY = new Set(['format', 'lang', 'from', 'limit', 'run']);"
+    }
+   ]
+  },
+  {
+   "name": "HQ-workspace",
+   "what": "the folder of the pack's ledger is not kept",
+   "patches": [
+    {
+     "file": "lib/proof/http-api.mjs",
+     "old": "workspace: typeof read.entries[0].record.workspace === 'string' ? read.entries[0].record.workspace : null,",
+     "new": "workspace: null,"
+    }
+   ]
   }
  ]
 }

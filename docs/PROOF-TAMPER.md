@@ -10,7 +10,7 @@ apart, so it never says which one happened: every text it produces says that che
 decides. The wording is checked by its suite (no "cheating", no accusation of any kind).
 
 **Who calls it:** the done-gate ([PROOF-GATE.md](PROOF-GATE.md), pod-23) shows its flags on the gate message and in the outcome of a task,
-and `chatmcp verify pack` ([PROOF-CLI.md](PROOF-CLI.md)) puts them into the pack; the Proof tab (pod-34) comes later. It adds no claim to [THREAT-MODEL.md](THREAT-MODEL.md) or
+and `chatmcp verify pack` ([PROOF-CLI.md](PROOF-CLI.md)) puts them into the pack; the Proof tab (pod-34) shows a pack's flags ([PROOF-HUB-API.md](PROOF-HUB-API.md#the-proof-tab)). It adds no claim to [THREAT-MODEL.md](THREAT-MODEL.md) or
 [CLAIMS.md](CLAIMS.md).
 
 ## API

@@ -146,7 +146,7 @@ Its file is `{"version": 1, "trusted": {"<sha256>": {"approvedBy": "...", "at": 
 rename) with writes taken in turn inside the process. It is read strictly: bad JSON, another version, an extra key, a key that is not a
 digest, an entry without exactly its two fields, more than 1 MiB or a folder in its place make the **whole** file "nothing trusted", never
 "all trusted"; the next `trust()` moves the corrupt file aside as `trusted-acceptance.corrupt-<time>-<n>.json` and writes a valid one.
-`chatmcp verify trust` (the CLI, pod-24) and the Hub's route (`POST /api/proof/trust-acceptance`, pod-33) call `trust()`; the approval dialog in the Proof tab (pod-34) will use the route.
+`chatmcp verify trust` (the CLI, pod-24) and the Hub's route (`POST /api/proof/trust-acceptance`, pod-33) call `trust()`; the trust dialog of the Proof tab (pod-34, [PROOF-HUB-API.md](PROOF-HUB-API.md#the-proof-tab)) uses the route: it shows every command and the whole sha256 and sends exactly that sha256.
 
 **The bytes must come from one source.** The hash is over the exact bytes, so the same file with CRLF and with LF line breaks has two
 hashes. The bytes hashed when the owner approves and the bytes passed as the baseline at task start must be read the same way (the raw

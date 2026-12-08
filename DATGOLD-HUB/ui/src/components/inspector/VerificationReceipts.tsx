@@ -3,9 +3,12 @@ import { ShieldCheck, ShieldQuestion, ShieldX, type LucideIcon } from 'lucide-re
 import { api } from '@/lib/api';
 import { useTranslation } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
+import { useAppStore } from '@/store/useAppStore';
+import { Button } from '@/components/ui/Button';
 import { ErrorLine, LoadingLine, SectionHeading } from './parts';
 
-type Props = { taskId: string };
+/** `hasPack`: the conversation has a proof pack; the runs of the done-gate's checks are in the Proof tab, not here. */
+type Props = { taskId: string; hasPack?: boolean };
 type RecordedCheck = {
   id?: string;
   command?: string;
@@ -21,8 +24,9 @@ type RecordedCheck = {
  * What the Hub itself recorded when a check ran. "Command succeeded" (exit 0) is not "tests verified": the two are labelled
  * apart, and only a check whose outcome the Hub verified gets the green shield.
  */
-export function VerificationReceipts({ taskId }: Props) {
-  const { lang } = useTranslation();
+export function VerificationReceipts({ taskId, hasPack = false }: Props) {
+  const { t, lang } = useTranslation();
+  const setActiveTab = useAppStore((state) => state.setActiveTab);
   const vi = lang === 'vi';
   const { data, error, isLoading } = useQuery({
     queryKey: ['verification-evidence', taskId],
@@ -36,7 +40,13 @@ export function VerificationReceipts({ taskId }: Props) {
       <SectionHeading title={vi ? 'Bằng chứng thực thi' : 'Execution evidence'} count={runs.length || undefined} />
       {isLoading && <LoadingLine text={vi ? 'Đang tải các kiểm tra đã ghi nhận…' : 'Loading recorded checks…'} />}
       {error && <ErrorLine message={`${vi ? 'Không đọc được lịch sử kiểm tra' : 'Unable to read verification history'}: ${error.message}`} />}
-      {!isLoading && !error && runs.length === 0 && (
+      {hasPack && (
+        <div data-testid="proof-pointer" className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
+          <span>{t('proof_see_tab')}</span>
+          <Button size="sm" variant="outline" onClick={() => setActiveTab('proof')}>{t('proof_open_tab')}</Button>
+        </div>
+      )}
+      {!hasPack && !isLoading && !error && runs.length === 0 && (
         <p className="text-[13px] leading-5 text-muted">{vi
           ? 'Chưa có kết quả kiểm thử nào được ghi nhận độc lập. Lời của model không phải bằng chứng test đã đạt.'
           : 'No independently recorded test outcome. Model claims are not proof of passing tests.'}</p>

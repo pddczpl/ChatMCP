@@ -14,6 +14,7 @@ import { runScenario } from './e2e/harness.mjs';
 import { HUB_ROOT, cleanEnvironment, connectModel, continueTask, setMode, startTask, waitFor, waitForState } from './e2e/hub-process.mjs';
 import { call, say, shaOf } from './e2e/scenarios.mjs';
 import { git, gitInit } from './e2e/fixtures.mjs';
+import { CURRENT_REASONS, currentState } from '../lib/proof/http-api.mjs';
 import { ledgerPath } from '../lib/proof/ledger.mjs';
 import { CSP } from '../lib/proof/render/html.mjs';
 import { statementDigest } from '../lib/proof/pack.mjs';
@@ -56,6 +57,30 @@ await runScenario({
   reset();
   fs.writeFileSync(path.join(project, 'hold.js'), HOLD);
   gitInit(project, t.scratch);
+
+  // ---- currentState on its own: every reason, with a stand-in for the proof service ------------------------------------------------
+  const FINAL = 'a'.repeat(40);
+  const statementOf = (treeAlgorithm = 'git-pinned-v1', objectFormat = 'sha1') => ({ subject: [{ name: 'workspace-tree-before', digest: { gitTree: 'b'.repeat(40) } }, { name: 'workspace-tree-after', digest: { gitTree: FINAL } }], predicate: { trees: { after: { treeAlgorithm, objectFormat } } } });
+  let snapshots = 0;
+  const serviceOf = (fields = {}, tree = { status: 'ok', treeAlgorithm: 'git-pinned-v1', objectFormat: 'sha1', tree: FINAL, rawTree: 'c'.repeat(40) }) => ({ root: project, active: null, disabled: null, currentTree: async () => { snapshots += 1; if (tree instanceof Error) throw tree; return tree; }, ...fields });
+  const stateOf = async (service, { workspace = project, statement = statementOf() } = {}) => { const got = await currentState({ service, workspace, statement }); t.check(!Number.isNaN(Date.parse(got.at)), 'a state says when it was looked at'); return [got.state, got.reason, got.tree]; };
+  const ids = (tree = FINAL, treeAlgorithm = 'git-pinned-v1', objectFormat = 'sha1') => ({ treeAlgorithm, objectFormat, tree });
+  t.equal(await stateOf(serviceOf()), ['same', null, ids()], 'currentState: the final tree is the tree now (its ids only)');
+  t.equal(await stateOf(serviceOf({}, { status: 'ok', treeAlgorithm: 'git-pinned-v1', objectFormat: 'sha1', tree: 'd'.repeat(40) })), ['changed', null, ids('d'.repeat(40))], 'another id: changed');
+  t.equal(await stateOf(serviceOf({}, { status: 'ok', treeAlgorithm: 'raw-v1', objectFormat: 'sha1', tree: FINAL })), ['unknown', 'not_comparable', ids(FINAL, 'raw-v1')], 'the same id of another algorithm: not compared');
+  t.equal(await stateOf(serviceOf(), { statement: statementOf('git-pinned-v1', 'sha256') }), ['unknown', 'not_comparable', ids()], 'nor of another object format');
+  snapshots = 0;
+  t.equal(await stateOf(null), ['unknown', 'workspace_missing', null], 'no open project');
+  t.equal(await stateOf(serviceOf(), { workspace: null }), ['unknown', 'other_workspace', null], 'a ledger that names no folder');
+  t.equal(await stateOf(serviceOf(), { workspace: path.join(t.scratch, 'elsewhere') }), ['unknown', 'other_workspace', null], 'another folder');
+  t.equal(await stateOf(serviceOf({ active: 'some-task' })), ['unknown', 'run_in_progress', null], 'a run that records its calls there');
+  t.equal(await stateOf(serviceOf({ disabled: 'state_inside_workspace' })), ['unknown', 'proof_unavailable', null], 'a service that records nothing there');
+  t.equal(snapshots, 0, 'none of those took a snapshot');
+  t.equal(await stateOf(serviceOf({}, null)), ['unknown', 'snapshot_failed', null], 'a snapshot without a tree');
+  t.equal(await stateOf(serviceOf({}, new Error('boom'))), ['unknown', 'snapshot_failed', null], 'a snapshot that threw');
+  t.equal(await stateOf(serviceOf(), { workspace: `${project}${path.sep}` }), ['same', null, ids()], 'the folder is compared resolved');
+  if (process.platform === 'win32') t.equal(await stateOf(serviceOf(), { workspace: project.toUpperCase() }), ['same', null, ids()], 'and in one case on Windows');
+  t.equal(CURRENT_REASONS, ['workspace_missing', 'other_workspace', 'run_in_progress', 'proof_unavailable', 'snapshot_failed', 'not_comparable'], 'the closed list of reasons');
   const mock = await t.mock({ scenario: 'proof', scenarios });
   let hub = await t.hub({ project });
   t.check(hub.port !== 3007, 'the Hub is not on the owner\'s port');
@@ -128,6 +153,24 @@ await runScenario({
   t.equal(page.files.map((file) => file.name), ['acceptance.yml', 'change.diff', 'ledger.jsonl'], 'the files of the pack by name, size and sha256, not their bytes');
   t.check(!asJson.text.includes(SECRET), 'no registered secret in the answer');
 
+  // ---- is it still the tree on disk (tree=current, for the Proof tab of pod-34) ---------------------------------------------------
+  const nowOf = async (id, query = '') => json(await proofOf(id, `?tree=current${query}`));
+  t.equal([page.current, json(await proofOf(one.id, '?limit=5')).current], [null, null], 'not asked: the files are not looked at');
+  const same = await nowOf(one.id);
+  t.equal([same.current.state, same.current.reason, same.current.tree], ['same', null, { treeAlgorithm: ledgerEnd.treeAlgorithm, objectFormat: ledgerEnd.objectFormat, tree: ledgerEnd.tree }], 'the files are the pack\'s final tree: same, with the tree taken now');
+  t.check(!Number.isNaN(Date.parse(same.current.at)) && same.digest === one.proof.digest && same.receipts.total === page.receipts.total, 'when it was looked at, beside the same pack');
+  fs.writeFileSync(path.join(project, 'outside.txt'), 'changed by hand\n');
+  const changedNow = await nowOf(one.id, '&from=1&limit=1');
+  t.equal([changedNow.current.state, changedNow.current.reason, changedNow.digest, changedNow.proof.verdict, changedNow.receipts.from], ['changed', null, one.proof.digest, 'evidenced', 1], 'a file written outside the Hub: changed (with a page of the receipts too); the pack is the same');
+  t.check(/^[0-9a-f]{40}$/.test(changedNow.current.tree.tree) && changedNow.current.tree.tree !== ledgerEnd.tree, 'the tree taken now is another one');
+  fs.rmSync(path.join(project, 'outside.txt'));
+  t.equal((await nowOf(one.id)).current.state, 'same', 'the file removed again: the same tree');
+  fs.renameSync(path.join(project, '.git'), path.join(project, '.git-away'));
+  const plain = await nowOf(one.id);
+  fs.renameSync(path.join(project, '.git-away'), path.join(project, '.git'));
+  t.equal([plain.current.state, plain.current.reason, plain.current.tree?.treeAlgorithm], ['unknown', 'not_comparable', 'raw-v1'], 'a tree of another algorithm (the folder is no repository now) is not compared');
+  t.equal((await nowOf(one.id)).current.state, 'same', 'and is again once the repository is back');
+
   // ---- md and html -----------------------------------------------------------------------------------------------------------
   const md = await proofOf(one.id, '?format=md&lang=vi');
   const mdEn = await proofOf(one.id, '?format=md&lang=en');
@@ -153,7 +196,8 @@ await runScenario({
   t.equal((await hub.rawRequest({ route: `/api/tasks/${one.id}/proof`, headers: { ...hub.authHeaders, origin: `chrome-extension://${'a'.repeat(32)}` } })).status, 403, 'the Companion\'s origin is refused');
   t.equal((await hub.request('POST', `/api/tasks/${one.id}/proof`, {})).status, 404, 'there is no POST of it');
   const BAD = ['format=pdf', 'format=', 'format=json&format=md', 'lang=fr', 'lang=EN', 'from=-1', 'from=1.5', 'from=1e3', 'from=99999999999999999999', 'from=', 'limit=0', 'limit=201', 'limit=abc', 'limit=0x10', 'run=0', 'run=-1', 'run=x',
-    'format=md&from=0', 'format=html&limit=5', 'path=..%2f..%2f', 'id=1', 'Format=json', '__proto__=1', 'format=json%00'];
+    'format=md&from=0', 'format=html&limit=5', 'path=..%2f..%2f', 'id=1', 'Format=json', '__proto__=1', 'format=json%00',
+    'tree=', 'tree=now', 'tree=CURRENT', 'tree=current&tree=current', 'format=md&tree=current', 'format=html&lang=en&tree=current', 'Tree=current'];
   const answers = [];
   for (const query of BAD) { const answer = await proofOf(one.id, `?${query}`); answers.push(`${query}:${answer.status}:${answer.status === 400 ? json(answer).code : ''}`); }
   t.equal(answers, BAD.map((query) => `${query}:400:bad_query`), 'unknown formats, languages, keys and numbers are 400');
@@ -244,6 +288,10 @@ await runScenario({
   await waitFor(async () => (await hub.task(holding.id)).pendingCall, { timeoutMs: 30_000, label: 'the first task to be busy' });
   const second = await play(`[passes] ${GOAL}`);
   t.check(second.worktree && second.id !== holding.id, '(premise) the second chat has its own worktree');
+  const busyNow = (await nowOf(one.id)).current;
+  t.equal([busyNow.state, busyNow.reason, busyNow.tree], ['unknown', 'run_in_progress', null], 'while a run records its calls in the open project, its files are not looked at');
+  const otherNow = (await nowOf(second.id)).current;
+  t.equal([otherNow.state, otherNow.reason, otherNow.tree], ['unknown', 'other_workspace', null], 'the pack of a second chat\'s worktree is not compared with the open project');
   t.equal([second.proof.status, second.proof.verdict, second.proofGate.status], ['ready', 'evidenced', 'passed'], 'the second chat has a pack');
   t.equal([(await proofOf(second.id)).status, packs(second.id).length, cli('check', packs(second.id)[0]).code], [200, 1, 0], 'the route finds it, in the Hub\'s own folder, and the command line accepts it');
   fs.writeFileSync(path.join(t.scratch, 'go'), '1');

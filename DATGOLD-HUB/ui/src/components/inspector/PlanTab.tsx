@@ -4,6 +4,7 @@ import { ListTodo, Pencil } from 'lucide-react';
 import { api } from '@/lib/api';
 import { draftProblem, isDirty, keepMine, saveBody } from '@/lib/plan-draft';
 import { isPlanConflict, planEditable, planHead } from '@/lib/plan-view';
+import { packChoice } from '@/lib/proof-view';
 import { useAppStore } from '@/store/useAppStore';
 import { useTranslation } from '@/lib/i18n';
 import { Badge } from '@/components/ui/Badge';
@@ -143,7 +144,7 @@ function TaskPlan({ taskId }: { taskId: string }) {
           )}
         </>
       )}
-      {taskId && <VerificationReceipts taskId={taskId} />}
+      {taskId && <VerificationReceipts taskId={taskId} hasPack={packChoice(task?.proof).kind === 'pack'} />}
       <IsolatedChecksPanel />
     </TabBody>
   );

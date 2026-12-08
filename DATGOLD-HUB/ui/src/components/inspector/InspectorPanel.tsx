@@ -16,9 +16,10 @@ import { TerminalTab } from './TerminalTab';
 import { PlanTab } from './PlanTab';
 import { PreviewTab } from './PreviewTab';
 import { McpTab } from './McpTab';
+import { ProofTab } from './ProofTab';
 
 /** Tabs that are always in the strip. The activity log, the preview and the MCP servers are used less: they sit under "More" until chosen. */
-const PRIMARY: InspectorTab[] = ['plan', 'changes', 'review', 'files', 'terminal', 'agents'];
+const PRIMARY: InspectorTab[] = ['plan', 'changes', 'review', 'proof', 'files', 'terminal', 'agents'];
 const OVERFLOW: InspectorTab[] = ['activity', 'preview', 'mcp'];
 
 export function InspectorPanel() {
@@ -33,6 +34,7 @@ export function InspectorPanel() {
     plan: t('tab_progress'),
     changes: t('tab_changes'),
     review: t('tab_review'),
+    proof: t('tab_proof'),
     files: t('tab_files'),
     terminal: t('tab_terminal'),
     activity: t('tab_activity'),
@@ -126,6 +128,7 @@ export function InspectorPanel() {
             {activeTab === 'plan' && <PlanTab />}
             {activeTab === 'changes' && <GitTab />}
             {activeTab === 'review' && <ReviewTab />}
+            {activeTab === 'proof' && <ProofTab />}
             {activeTab === 'files' && <FilesTab />}
             {activeTab === 'terminal' && <TerminalTab />}
             {activeTab === 'activity' && <ActivityTab />}

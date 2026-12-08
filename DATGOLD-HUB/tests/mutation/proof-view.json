@@ -1,0 +1,831 @@
+{
+ "suite": "ui-proof-view-for-mutation.mjs",
+ "description": "What ui/tests/proof-tab-view.test.mjs must notice of what the Proof tab shows of a pack (P5 pod-34, ui/src/lib/proof-view.ts): the statuses and the verdict by the Hub's rule, evidence about a tree that is not on disk any more shown as stale, which pack the tab asks for, the banner of the comparison, trees and receipts by the strict pass rule, the outcome of a run, the tamper flags, what the owner is asked to trust, the query of the route, the names of exported files, canonical JSON and the statement put back from pages. The components are not mutated here: their tests (ui/tests/proof-tab.test.mjs) bundle them with esbuild, which needs node_modules.",
+ "mutations": [
+  {
+   "name": "S-order",
+   "what": "the statuses are not in the order of the spec (stale before failed)",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "unverified: 'warn', failed: 'fail', stale: 'warn', checks_modified: 'fail' };",
+     "new": "unverified: 'warn', stale: 'warn', failed: 'fail', checks_modified: 'fail' };"
+    }
+   ]
+  },
+  {
+   "name": "S-tone-unverified",
+   "what": "an unverified criterion reads as a pass",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "owner_accepted: 'pass', unverified: 'warn',",
+     "new": "owner_accepted: 'pass', unverified: 'pass',"
+    }
+   ]
+  },
+  {
+   "name": "S-tone-modified",
+   "what": "modified checks read as a warning, not a failure",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "stale: 'warn', checks_modified: 'fail' };",
+     "new": "stale: 'warn', checks_modified: 'warn' };"
+    }
+   ]
+  },
+  {
+   "name": "S-own-keys",
+   "what": "a key of Object.prototype (toString, constructor) counts as a status or a verdict",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "typeof key === 'string' && Object.hasOwn(table, key);",
+     "new": "typeof key === 'string' && key in table;"
+    }
+   ]
+  },
+  {
+   "name": "S-any-string",
+   "what": "any string the Hub sends is shown as a status",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return has(STATUS_TONE, value) ? value as CriterionStatus : 'unknown';",
+     "new": "return typeof value === 'string' ? value as CriterionStatus : 'unknown';"
+    }
+   ]
+  },
+  {
+   "name": "S-stale-any",
+   "what": "a failure on a tree that changed is shown as stale",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return filesChanged(current) && STATUS_TONE[known as CriterionStatus] === 'pass' ? 'stale' : known;",
+     "new": "return filesChanged(current) && known !== 'unknown' ? 'stale' : known;"
+    }
+   ]
+  },
+  {
+   "name": "S-stale-evidenced-only",
+   "what": "the owner's acceptance of a tree that changed is not shown as stale",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return filesChanged(current) && STATUS_TONE[known as CriterionStatus] === 'pass' ? 'stale' : known;",
+     "new": "return filesChanged(current) && known === 'evidenced' ? 'stale' : known;"
+    }
+   ]
+  },
+  {
+   "name": "S-changed-not-same",
+   "what": "files not known to be the same (not compared, or unknown) count as changed",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "const filesChanged = (current: CurrentTree | null | undefined) => current?.state === 'changed';",
+     "new": "const filesChanged = (current: CurrentTree | null | undefined) => current?.state !== 'same';"
+    }
+   ]
+  },
+  {
+   "name": "V-shown-kept",
+   "what": "a pass about a tree that changed is still shown as a pass",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return filesChanged(current) && VERDICT_TONE[known as ProofVerdict] === 'pass' ? 'not_evidenced' : known;",
+     "new": "return known;"
+    }
+   ]
+  },
+  {
+   "name": "V-tone-accepted",
+   "what": "the verdict accepted reads as a warning",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "evidenced: 'pass', accepted: 'pass', not_evidenced: 'warn' };",
+     "new": "evidenced: 'pass', accepted: 'warn', not_evidenced: 'warn' };"
+    }
+   ]
+  },
+  {
+   "name": "V-any-string",
+   "what": "any string is shown as a verdict",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return has(VERDICT_TONE, value) ? value as ProofVerdict : 'unknown';",
+     "new": "return typeof value === 'string' ? value as ProofVerdict : 'unknown';"
+    }
+   ]
+  },
+  {
+   "name": "PV-empty",
+   "what": "no criteria is a verdict of evidence",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "  if (list.length === 0) return 'no_criteria';\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "PV-modified-first",
+   "what": "modified checks outrank a failure",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "  if (count('failed') > 0) return 'failed';\n  if (count('checks_modified') > 0) return 'checks_modified';",
+     "new": "  if (count('checks_modified') > 0) return 'checks_modified';\n  if (count('failed') > 0) return 'failed';"
+    }
+   ]
+  },
+  {
+   "name": "PV-open",
+   "what": "one criterion evidenced is enough for the verdict",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (list.length - count('evidenced') - accepted === 0)",
+     "new": "if (count('evidenced') + accepted > 0)"
+    }
+   ]
+  },
+  {
+   "name": "PV-accepted",
+   "what": "the owner's acceptance is called evidence",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return accepted > 0 ? 'accepted' : 'evidenced';",
+     "new": "return 'evidenced';"
+    }
+   ]
+  },
+  {
+   "name": "PV-unknown-open",
+   "what": "a status the page does not know counts as evidence",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "const count = (status: CriterionStatus) => list.filter((criterion) => criterion?.status === status).length;",
+     "new": "const count = (status: CriterionStatus) => list.filter((criterion) => criterion?.status === status || (status === 'evidenced' && criterionStatus(criterion?.status) === 'unknown')).length;"
+    }
+   ]
+  },
+  {
+   "name": "SC-unknown-first",
+   "what": "the chips put unknown first",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return [...CRITERION_STATUSES, 'unknown' as const].filter",
+     "new": "return ['unknown' as const, ...CRITERION_STATUSES].filter"
+    }
+   ]
+  },
+  {
+   "name": "SC-pack-status",
+   "what": "the chips count the pack's statuses, not what is shown now",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "    const status = shownStatus(criterion.status, current);\n",
+     "new": "    const status = criterionStatus(criterion.status);\n"
+    }
+   ]
+  },
+  {
+   "name": "PC-ready-run",
+   "what": "a ready summary without a whole run is asked for",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (proof.status === 'ready' && wholeFrom(proof.run, 1)) return",
+     "new": "if (proof.status === 'ready') return"
+    }
+   ]
+  },
+  {
+   "name": "PC-earlier-first",
+   "what": "the earlier pack is asked for when the last run's is ready",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "  if (proof.status === 'ready' && wholeFrom(proof.run, 1)) return { kind: 'pack', run: proof.run, earlier: false };\n  if (proof.earlier && wholeFrom(proof.earlier.run, 1)) return { kind: 'pack', run: proof.earlier.run, earlier: true };",
+     "new": "  if (proof.earlier && wholeFrom(proof.earlier.run, 1)) return { kind: 'pack', run: proof.earlier.run, earlier: true };\n  if (proof.status === 'ready' && wholeFrom(proof.run, 1)) return { kind: 'pack', run: proof.run, earlier: false };"
+    }
+   ]
+  },
+  {
+   "name": "PC-earlier-run",
+   "what": "an earlier pack without a whole run is asked for",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (proof.earlier && wholeFrom(proof.earlier.run, 1))",
+     "new": "if (proof.earlier)"
+    }
+   ]
+  },
+  {
+   "name": "PC-building",
+   "what": "a pack being built is said to be none",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (proof.status === 'building') return { kind: 'building' };",
+     "new": "if (proof.status === 'building') return { kind: 'none', reason: null };"
+    }
+   ]
+  },
+  {
+   "name": "PC-reason",
+   "what": "a reason that is not text is passed on",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return { kind: 'none', reason: typeof proof.reason === 'string' ? proof.reason : null };",
+     "new": "return { kind: 'none', reason: proof.reason ?? null };"
+    }
+   ]
+  },
+  {
+   "name": "PC-not-object",
+   "what": "a summary that is not an object is read",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (!proof || typeof proof !== 'object') return { kind: 'not_recorded' };",
+     "new": "if (!proof) return { kind: 'not_recorded' };"
+    }
+   ]
+  },
+  {
+   "name": "F-state",
+   "what": "any state but unknown is passed on as the kind",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (current.state === 'same' || current.state === 'changed') return",
+     "new": "if (current.state !== 'unknown') return"
+    }
+   ]
+  },
+  {
+   "name": "F-reason",
+   "what": "a reason that is not text is passed on",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return { kind: 'unknown', reason: typeof current.reason === 'string' ? current.reason : null };",
+     "new": "return { kind: 'unknown', reason: current.reason };"
+    }
+   ]
+  },
+  {
+   "name": "F-null",
+   "what": "no comparison is an unknown one",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (!current || typeof current !== 'object') return { kind: 'not_checked', reason: null };",
+     "new": "if (!current || typeof current !== 'object') return { kind: 'unknown', reason: null };"
+    }
+   ]
+  },
+  {
+   "name": "T-length",
+   "what": "an id of 41 to 63 digits is a tree",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "const TREE_ID = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;",
+     "new": "const TREE_ID = /^[0-9a-f]{40,64}$/;"
+    }
+   ]
+  },
+  {
+   "name": "T-case",
+   "what": "an id in capitals is a tree",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "const TREE_ID = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/;",
+     "new": "const TREE_ID = /^[0-9a-f]{40}$|^[0-9a-f]{64}$/i;"
+    }
+   ]
+  },
+  {
+   "name": "T-algorithm",
+   "what": "an id without an algorithm is a tree",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "|| typeof ids.treeAlgorithm !== 'string' || typeof ids.objectFormat !== 'string') return null;",
+     "new": "|| typeof ids.objectFormat !== 'string') return null;"
+    }
+   ]
+  },
+  {
+   "name": "T-format",
+   "what": "an id without an object format is a tree",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "|| typeof ids.treeAlgorithm !== 'string' || typeof ids.objectFormat !== 'string') return null;",
+     "new": "|| typeof ids.treeAlgorithm !== 'string') return null;"
+    }
+   ]
+  },
+  {
+   "name": "T-key",
+   "what": "two trees of different algorithms compare equal",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return `${ids.treeAlgorithm}:${ids.objectFormat}:${ids.tree}`;",
+     "new": "return `${ids.objectFormat}:${ids.tree}`;"
+    }
+   ]
+  },
+  {
+   "name": "T-short",
+   "what": "a short id is sixteen digits",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "? id.slice(0, 12) : null)",
+     "new": "? id.slice(0, 16) : null)"
+    }
+   ]
+  },
+  {
+   "name": "FT-subject",
+   "what": "the final tree is read from the first subject",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "statement?.subject?.find?.((item) => item?.name === 'workspace-tree-after');",
+     "new": "statement?.subject?.[0];"
+    }
+   ]
+  },
+  {
+   "name": "FT-before",
+   "what": "the final tree takes the algorithm of trees.before",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "const after = statement?.predicate?.trees?.after;",
+     "new": "const after = statement?.predicate?.trees?.before;"
+    }
+   ]
+  },
+  {
+   "name": "RP-after",
+   "what": "a run that started on the final tree is on it whatever it ended on",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return treeKey(receipt.treeAfter) === finalKey ? 'final' : 'left_final';",
+     "new": "return 'final';"
+    }
+   ]
+  },
+  {
+   "name": "RP-other",
+   "what": "ids of another algorithm are another tree",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "? 'other' : 'unknown';",
+     "new": "? 'other' : 'other';"
+    }
+   ]
+  },
+  {
+   "name": "RP-before",
+   "what": "a run that only ended on the final tree is on it",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "const before = treeKey(receipt?.treeBefore);",
+     "new": "const before = treeKey(receipt?.treeAfter ?? receipt?.treeBefore);"
+    }
+   ]
+  },
+  {
+   "name": "RT-before-first",
+   "what": "the tree a receipt is shown with is the one it started on",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "=> shortId(receipt?.treeAfter?.tree) ?? shortId(receipt?.treeBefore?.tree);",
+     "new": "=> shortId(receipt?.treeBefore?.tree) ?? shortId(receipt?.treeAfter?.tree);"
+    }
+   ]
+  },
+  {
+   "name": "EE-agree",
+   "what": "checks that disagree give the first one's exit",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return expected.size === 1 ? [...expected][0] : null;",
+     "new": "return expected.size >= 1 ? [...expected][0] : null;"
+    }
+   ]
+  },
+  {
+   "name": "EE-integer",
+   "what": "an expected exit that is not a whole number is taken",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (check?.receipts?.includes?.(seq) && Number.isInteger(check.expectExit)) expected.add",
+     "new": "if (check?.receipts?.includes?.(seq)) expected.add"
+    }
+   ]
+  },
+  {
+   "name": "EE-any-check",
+   "what": "every check's exit counts, whether or not it lists the run",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (check?.receipts?.includes?.(seq) && Number.isInteger(check.expectExit)) expected.add",
+     "new": "if (Number.isInteger(check.expectExit)) expected.add"
+    }
+   ]
+  },
+  {
+   "name": "RO-timeout-exit",
+   "what": "a run that timed out with the expected exit is a pass",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "  if (receipt.timedOut === true) return { kind: 'timed_out', tone: 'fail' };",
+     "new": "  if (receipt.timedOut === true && receipt.exit !== expectExit) return { kind: 'timed_out', tone: 'fail' };"
+    }
+   ]
+  },
+  {
+   "name": "RO-truthy",
+   "what": "a time-out that is not true is taken",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (receipt.timedOut === true) return",
+     "new": "if (receipt.timedOut) return"
+    }
+   ]
+  },
+  {
+   "name": "RO-cancel",
+   "what": "a stopped run reads as a pass",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return { kind: 'cancelled', tone: 'warn' };",
+     "new": "return { kind: 'cancelled', tone: 'pass' };"
+    }
+   ]
+  },
+  {
+   "name": "RO-signal-empty",
+   "what": "an empty signal is a signal",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (typeof receipt.signal === 'string' && receipt.signal) return",
+     "new": "if (typeof receipt.signal === 'string') return"
+    }
+   ]
+  },
+  {
+   "name": "RO-exit-integer",
+   "what": "an exit that is not a whole number is judged",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (!Number.isInteger(receipt.exit)) return { kind: 'no_exit', tone: 'neutral' };",
+     "new": "if (receipt.exit === null) return { kind: 'no_exit', tone: 'neutral' };"
+    }
+   ]
+  },
+  {
+   "name": "RO-no-expect",
+   "what": "a run no check rests on is judged against nothing",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "  if (expectExit === null) return { kind: 'exit', tone: 'neutral' };\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "TF-unknown",
+   "what": "checks nobody looked at are not flagged",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "} else if (predicate.checkChanges?.reported !== true) flag('check_changes_unknown', 'warn');",
+     "new": "}"
+    }
+   ]
+  },
+  {
+   "name": "TF-detail",
+   "what": "only the first modified check is named",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "findings.length ? findings.join(', ') : null",
+     "new": "findings.length ? findings[0] : null"
+    }
+   ]
+  },
+  {
+   "name": "TF-other-reasons",
+   "what": "every reason of a criterion is named as a modified check",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "(criterion.reasons ?? []).filter((reason) => reason?.code === 'checks_modified')",
+     "new": "(criterion.reasons ?? []).filter((reason) => Boolean(reason?.code))"
+    }
+   ]
+  },
+  {
+   "name": "TF-edited",
+   "what": "an edited acceptance file is not flagged",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "  if (predicate.acceptance?.edited === true) flag('acceptance_edited', 'fail');\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "TF-edited-truthy",
+   "what": "an edited flag that is not true is taken",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (predicate.acceptance?.edited === true) flag",
+     "new": "if (predicate.acceptance?.edited) flag"
+    }
+   ]
+  },
+  {
+   "name": "TF-untrusted",
+   "what": "a trust the pack does not state is taken",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (predicate.acceptance?.trusted !== true) flag",
+     "new": "if (predicate.acceptance?.trusted === false) flag"
+    }
+   ]
+  },
+  {
+   "name": "TF-lockfile",
+   "what": "only a modified lockfile is flagged",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (lockfile?.status !== 'unchanged') flag",
+     "new": "if (lockfile?.status === 'modified') flag"
+    }
+   ]
+  },
+  {
+   "name": "TF-ledger",
+   "what": "a chain the pack does not state as verified is taken",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (predicate.ledger?.verified !== true) flag",
+     "new": "if (predicate.ledger?.verified === false) flag"
+    }
+   ]
+  },
+  {
+   "name": "TF-omitted",
+   "what": "uncertain events left out of the pack are not counted",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "(predicate.uncertain?.length ?? 0) + (Number.isInteger(predicate.ledger?.omittedUncertain) ? predicate.ledger.omittedUncertain : 0)",
+     "new": "(predicate.uncertain?.length ?? 0)"
+    }
+   ]
+  },
+  {
+   "name": "TB-trusted-truthy",
+   "what": "a trust that is not true is taken",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return answer.trusted === true ? 'trusted' : null;",
+     "new": "return answer.trusted ? 'trusted' : null;"
+    }
+   ]
+  },
+  {
+   "name": "TB-digest-case",
+   "what": "a digest in capitals can be trusted",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "!/^[0-9a-f]{64}$/.test(answer.sha256)) return 'no_digest';",
+     "new": "!/^[0-9a-fA-F]{64}$/.test(answer.sha256)) return 'no_digest';"
+    }
+   ]
+  },
+  {
+   "name": "TB-state",
+   "what": "a file in a state the page does not know can be trusted",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "  if (answer.state !== 'present') return 'invalid';\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "TB-missing",
+   "what": "a missing file is said to be invalid",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (answer.state === 'missing') return 'no_file';",
+     "new": "if (answer.state === 'missing') return 'invalid';"
+    }
+   ]
+  },
+  {
+   "name": "TC-criterion-masked",
+   "what": "a check of a masked criterion is shown as whole",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "masked: check.masked === true || criterion.masked === true",
+     "new": "masked: check.masked === true"
+    }
+   ]
+  },
+  {
+   "name": "TC-setup-first",
+   "what": "the setup commands come before the checks",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "return [...checks, ...setup];",
+     "new": "return [...setup, ...checks];"
+    }
+   ]
+  },
+  {
+   "name": "Q-limit-max",
+   "what": "a page of 201 is asked for",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "limit <= 200 && limit !== 50",
+     "new": "limit <= 201 && limit !== 50"
+    }
+   ]
+  },
+  {
+   "name": "Q-limit-default",
+   "what": "the default page size is asked for by name",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "limit <= 200 && limit !== 50",
+     "new": "limit <= 200"
+    }
+   ]
+  },
+  {
+   "name": "Q-tree-report",
+   "what": "a report is asked to compare the files",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "    if (current) query.set('tree', 'current');\n  }\n",
+     "new": "  }\n  if (current) query.set('tree', 'current');\n"
+    }
+   ]
+  },
+  {
+   "name": "Q-lang",
+   "what": "a language the Hub does not know is passed on",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "query.set('lang', lang === 'en' ? 'en' : 'vi');",
+     "new": "query.set('lang', lang ?? 'vi');"
+    }
+   ]
+  },
+  {
+   "name": "Q-from-zero",
+   "what": "a page from 0 is asked for by name",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (wholeFrom(from, 1)) query.set('from', String(from));",
+     "new": "if (wholeFrom(from, 0)) query.set('from', String(from));"
+    }
+   ]
+  },
+  {
+   "name": "N-dots",
+   "what": "dots of the task id are kept in the file name",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "String(taskId).replace(/[^A-Za-z0-9-]/g, '')",
+     "new": "String(taskId).replace(/[^A-Za-z0-9.-]/g, '')"
+    }
+   ]
+  },
+  {
+   "name": "N-length",
+   "what": "the id in a file name is 65 characters",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "replace(/[^A-Za-z0-9-]/g, '').slice(0, 64)",
+     "new": "replace(/[^A-Za-z0-9-]/g, '').slice(0, 65)"
+    }
+   ]
+  },
+  {
+   "name": "C-sort",
+   "what": "keys are written in the order they came",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "const keys = Object.keys(value as object).sort();",
+     "new": "const keys = Object.keys(value as object);"
+    }
+   ]
+  },
+  {
+   "name": "C-finite",
+   "what": "NaN and Infinity are written as null",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "    if (!Number.isFinite(value)) throw new TypeError('not_finite');\n",
+     "new": "\n"
+    }
+   ]
+  },
+  {
+   "name": "C-other",
+   "what": "a value that is not JSON is written as null",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "  throw new TypeError('not_json');\n}",
+     "new": "  return 'null';\n}"
+    }
+   ]
+  },
+  {
+   "name": "A-extra",
+   "what": "pages with more receipts than the total are put together",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "if (items.length !== total) throw",
+     "new": "if (items.length < total) throw"
+    }
+   ]
+  },
+  {
+   "name": "H-pad",
+   "what": "a byte below 16 is written as one digit",
+   "patches": [
+    {
+     "file": "ui/src/lib/proof-view.ts",
+     "old": "byte.toString(16).padStart(2, '0')",
+     "new": "byte.toString(16)"
+    }
+   ]
+  }
+ ]
+}

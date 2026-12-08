@@ -26,7 +26,8 @@
 //                                                        writes it yet): the loader replaces the items through the one named with `item`.
 // counters = { hookBlocks: {limit, used, byEvent} | null  the Stop / SubagentStop / TaskCompleted budget of the run (lib/lifecycle-hooks.mjs),
 //              noticeTurns                                 the final answers held back for a notice of a background agent,
-//              doneGate: null }                            reserved: the Hub has no done-gate yet.
+//              doneGate: null }                            reserved: the done-gate (lib/proof/gate.mjs) counts its rounds per run, in memory.
+// They are a record: a resumed run is a new run and starts counters of its own (docs/SESSION-RESUME.md, docs/HOOKS.md, docs/PROOF-GATE.md).
 // The record goes through the transcript's own masking when it is written (AgentRunner #clean with transcript: true): secrets the writing
 // process knew are masked, and the opaque reasoning (Responses encrypted_content, Anthropic thinking signatures and text, Gemini
 // thoughtSignature) is replaced by a placeholder. It is never on disk, so it never comes back.
