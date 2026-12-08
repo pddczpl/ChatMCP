@@ -148,9 +148,14 @@ await runScenario({
         if (who === 'A') {
           if (ctx.turn === 0) {
             // What had run in the new process when the model was first asked: the tool events of this run, the server's calls and slow.js's starts.
+            // And where the killed command is now, before any tool of this run can overwrite the task's pending call: moved to the unverified
+            // operations, once, and no longer the task's pending call.
             const task = (await live.hub.get(`/api/tasks/${probe.aId}`)).json;
             const since = task.events.findLastIndex((event) => event.type === 'continuation');
-            probe.a = { toolEvents: task.events.slice(since + 1).filter((event) => /^tool_/.test(event.type)).length, server: lines(serverCalls).length, runs: lines(runsFile).length };
+            probe.a = {
+              toolEvents: task.events.slice(since + 1).filter((event) => /^tool_/.test(event.type)).length, server: lines(serverCalls).length, runs: lines(runsFile).length,
+              pendingCall: task.pendingCall ?? null, unverified: task.unverifiedOperations?.length ?? null, unverifiedTool: task.unverifiedOperations?.[0]?.toolName ?? null,
+            };
             return call('read_file', { path: 'runs.txt' });
           }
           const starts = (toolText(ctx.last).match(/start/g) ?? []).length;
@@ -258,6 +263,8 @@ await runScenario({
   t.equal(first.calls.map((entry) => entry.id), issued.map((entry) => entry.id), 'and their calls; the command that was running is not in the history');
   t.check(first.outputs.every((entry, index) => entry.text === runOne.at(-1).outputs[index].text), 'each output is byte for byte what the model got before the kill');
   t.check(first.outputs[1].text === bigBefore.text && first.outputs[1].text.length >= BIG_BYTES, `the 5 MiB output survived the kill whole (${first.outputs[1].text.length} characters)`);
+  // Seen when the model was first asked in run 2, before any tool of run 2 ran (a call of run 2 would replace the pending call and hide this).
+  t.check(probe.a?.pendingCall === null && probe.a?.unverified === 1 && probe.a?.unverifiedTool === 'local.run_command', 'when run 2 starts, the killed command is no longer the task\'s pending call: it is the one unverified operation', JSON.stringify({ pendingCall: probe.a?.pendingCall, unverified: probe.a?.unverified, tool: probe.a?.unverifiedTool }));
   const commandId = (await hub2.task(a.id)).unverifiedOperations?.[0]?.callId ?? null;
   t.check(typeof commandId === 'string' && !issued.some((entry) => entry.id === commandId) && !JSON.stringify(first.calls).includes(commandId), 'the command\'s call id is none of the replayed calls', commandId);
   const note = first.users.findLast((text) => text.startsWith(RESUME_NOTE_HEADER)) ?? '';

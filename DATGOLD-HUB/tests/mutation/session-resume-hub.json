@@ -1,6 +1,6 @@
 {
   "suite": "verify-session-resume-hub.mjs",
-  "description": "What the suite of a real Hub killed and started again (P9 ac-19) must notice: the cut turn kept, a running call not made unverified, a task of the dead Hub not settled, its run marker left, a hook budget that looks carried over, the hook count not journaled with its feedback, a replayed output shortened, the instance lock of a dead Hub not taken over.",
+  "description": "What the suite of a real Hub killed and started again (P9 ac-19) must notice: the cut turn kept, a running call not made unverified or left as the pending call, a task of the dead Hub not settled, its run marker left, a hook budget that looks carried over, the hook count not journaled with its feedback, a replayed output shortened, the instance lock of a dead Hub not taken over.",
   "mutations": [
     {
       "name": "R1",
@@ -99,6 +99,17 @@
           "file": "lib/agent.mjs",
           "old": "this.#modelOutput(result, { optimize: false, taskId: task.id, toolName }).output",
           "new": "this.#modelOutput(result, { optimize: true, taskId: task.id, toolName }).output"
+        }
+      ]
+    },
+    {
+      "name": "R10",
+      "what": "the call that was running stays the task's pending call after it is moved to the unverified operations (listed twice, shown as pending, pushed again by a later continue)",
+      "patches": [
+        {
+          "file": "lib/agent.mjs",
+          "old": "task.unverifiedOperations.push(structuredClone(existing.pendingCall));\n      task.pendingCall = null;",
+          "new": "task.unverifiedOperations.push(structuredClone(existing.pendingCall));"
         }
       ]
     }
