@@ -281,6 +281,8 @@ try {
     assert.equal(await service.currentTree(), null, 'and only with an id');
     service.snapshotter = { snapshot: async () => { throw Object.assign(new Error('gone'), { code: 'root_unreadable' }); } };
     assert.equal(await service.currentTree(), null, 'a snapshot that threw: no tree');
+    service.snapshotter = { snapshot: async () => 'not a snapshot' }; // the record of it refuses it (ledger_bad_record): currentTree() still answers
+    assert.equal(await service.currentTree(), null, 'a snapshot that is not an object: no tree, and no throw');
     const inside = new ProofService({ hubDir: path.join(repo, '.hub-state'), root: repo });
     inside.snapshotter = { snapshot: async () => { throw new Error('a disabled service takes no snapshot'); } };
     assert.equal(await inside.currentTree(), null, 'a Hub data folder inside the workspace: none');
@@ -288,9 +290,13 @@ try {
     const link = path.join(temp, 'now-link');
     await fs.symlink(path.join(repo, 'linked-now'), link, process.platform === 'win32' ? 'junction' : 'dir');
     const linked = new ProofService({ hubDir: path.join(link, 'hub'), root: repo });
-    linked.snapshotter = { snapshot: async () => ({ status: 'ok', treeAlgorithm: 'git-pinned-v1', objectFormat: 'sha1', tree: 'a'.repeat(40) }) };
-    assert.equal([linked.disabled, await linked.currentTree()].join('|'), '|', 'nor one that is inside once resolved on disk');
-    ok('currentTree(): the ids of a full snapshot of the files now, recorded nowhere; null for a failed, unbounded or id-less snapshot, one that threw, and a Hub data folder inside the workspace');
+    let asked = 0;
+    linked.snapshotter = { snapshot: async () => { asked += 1; return { status: 'ok', treeAlgorithm: 'git-pinned-v1', objectFormat: 'sha1', tree: 'a'.repeat(40) }; } };
+    assert.equal(linked.disabled, null, 'the folder is outside the workspace by its spelling');
+    // Through a junction a folder may not be creatable at all (seen on Windows): that alone would make the answer null. What is checked is that the
+    // folder was resolved on disk, found inside, and no snapshot was asked for.
+    assert.deepEqual([await linked.currentTree(), linked.disabled, asked], [null, 'state_inside_workspace', 0], 'nor one that is inside once resolved on disk');
+    ok('currentTree(): the ids of a full snapshot of the files now, recorded nowhere; null for a failed, unbounded or id-less snapshot, one that threw or is not an object, and a Hub data folder inside the workspace');
   }
   {
     // The Hub's data folder inside the workspace: every ledger write would change the tree it records. Refused (docs/PROOF-BASELINE.md).
