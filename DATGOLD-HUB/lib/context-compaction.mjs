@@ -415,10 +415,22 @@ export function compactConversationHistory(
  * pairs. It never receives orphan tool results or a fabricated test receipt.
  */
 export function compactRollingContext(input, { maxTokens = 24000, tailTokens = 16000,
-  taskCheckpoint = '', minRecentItems = 5 } = {}) {
-  if (!Array.isArray(input) || estimateTokens(input) <= maxTokens)
-    return { history: input, compacted: false, stats: { beforeTokens: estimateTokens(input), afterTokens: estimateTokens(input), omittedItems: 0 } };
+  taskCheckpoint = '', minRecentItems = 5, tokenScale = 1 } = {}) {
+  const scale = Number.isFinite(tokenScale) && tokenScale > 1 ? tokenScale : 1;
+  const scaledTokens = (value) => Math.ceil(estimateTokens(value) * scale);
   const beforeTokens = estimateTokens(input);
+  const beforeScaled = scaledTokens(input);
+  if (!Array.isArray(input) || beforeScaled <= maxTokens)
+    return {
+      history: input,
+      compacted: false,
+      stats: {
+        beforeTokens,
+        afterTokens: beforeTokens,
+        omittedItems: 0,
+        ...(scale > 1 ? { effectiveBeforeTokens: beforeScaled, effectiveAfterTokens: beforeScaled } : {}),
+      },
+    };
   // The front of the checkpoint is what matters most (the request and the instructions of the owner: lib/compaction-v2.mjs writes them first): one that is too long loses its end.
   const checkpoint = String(taskCheckpoint || '').slice(0, ENTRY_CHARS - 2000);
   // Short-form recap of original user instructions and assistant outputs.
@@ -452,14 +464,14 @@ export function compactRollingContext(input, { maxTokens = 24000, tailTokens = 1
     return { role: 'user', content: [{type:'input_text',text:[...head, historical.length > room ? historical.slice(historical.length - room) : historical, ...tail].join('\n')}] };
   };
   const entry = checkpointOf(0);
-  const budget = Math.max(1000, Math.min(tailTokens, maxTokens - estimateTokens(entry) - 1000));
+  const budget = Math.max(1000, Math.min(tailTokens, maxTokens - scaledTokens(entry) - 1000));
   const minStart = Math.max(1, input.length - minRecentItems);
   const callIds = new Set();
   // Pick earliest valid start whose suffix fits, preserving all call/result pairs.
   let chosen = -1;
   for (let start = 1; start <= minStart; start++) {
     const suffix = input.slice(start);
-    if (estimateTokens(suffix) > budget) continue;
+    if (scaledTokens(suffix) > budget) continue;
     callIds.clear();
     let valid = true;
     const outputIds = new Set();
@@ -475,8 +487,11 @@ export function compactRollingContext(input, { maxTokens = 24000, tailTokens = 1
     chosen = start; break;
   }
   if (chosen < 0) return {history: input, compacted: false,
-    stats: {beforeTokens,afterTokens:beforeTokens,omittedItems:0,reason:'no_safe_call_boundary'}};
+    stats: {beforeTokens,afterTokens:beforeTokens,omittedItems:0,reason:'no_safe_call_boundary',
+      ...(scale > 1 ? { effectiveBeforeTokens: beforeScaled, effectiveAfterTokens: beforeScaled } : {})}};
   const left = countPictures(input.slice(0, chosen));
   const history = [left > 0 ? checkpointOf(left) : entry, ...input.slice(chosen)];
-  return {history,compacted:true,stats:{beforeTokens,afterTokens:estimateTokens(history),omittedItems:chosen,omittedPictures:left,checkpointTokens:estimateTokens(history[0])}};
+  const afterTokens = estimateTokens(history);
+  return {history,compacted:true,stats:{beforeTokens,afterTokens,omittedItems:chosen,omittedPictures:left,checkpointTokens:estimateTokens(history[0]),
+    ...(scale > 1 ? { effectiveBeforeTokens: beforeScaled, effectiveAfterTokens: scaledTokens(history) } : {})}};
 }

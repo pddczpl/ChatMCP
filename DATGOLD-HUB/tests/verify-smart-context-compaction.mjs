@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { AgentRunner } from '../lib/agent.mjs';
 import { StudioWorkspace } from '../lib/studio-workspace.mjs';
-import { compactConversationHistory, resolveEffectiveContextBudget } from '../lib/context-compaction.mjs';
+import { compactConversationHistory, estimateTokens, resolveEffectiveContextBudget } from '../lib/context-compaction.mjs';
+import { prepareModelInput, resolveInputSizing } from '../lib/compaction-v2.mjs';
 import { GatewayProvider } from '../lib/gateway-provider.mjs';
 import { LocalTools } from '../lib/local-tools.mjs';
 import { createPrimaryAgentRunner } from '../hub.mjs';
@@ -399,4 +400,209 @@ try{
     assert.equal(small.requests[0].body.max_output_tokens,4096,'and its output cap is a quarter of it, not more than fits');
     console.log('PASS unknown window: warning source, >=8k history, task-selected tools, Responses max_output_tokens >= 16,384; large window unchanged');
   }finally{await fs.rm(base,{recursive:true,force:true,maxRetries:8,retryDelay:150});}
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// P9 ac-5: calibrated compaction trigger from provider-reported usage (lib/compaction-v2.mjs, lib/agent.mjs).
+// Keep last input_tokens + ledger length; project next request as reported + estimate(items added since) minus fixed overhead;
+// use max(projected, estimate); record both in context_compaction events; fall back cleanly on 0/null/stale calibration and
+// clear calibration after a compacted turn so a compacted turn's input_tokens is never reused against an uncompacted ledger.
+// ---------------------------------------------------------------------------------------------------------------------------------
+{
+  const policy = resolveEffectiveContextBudget({ contextWindowTokens: 40000, instructions: 'i'.repeat(3800), tools: [] });
+  const msg = (text) => ({ role: 'user', content: [{ type: 'input_text', text }] });
+  const pair = (id, chars = 1500) => [
+    { type: 'function_call', call_id: id, name: 'read_file', arguments: JSON.stringify({ path: `src/${id}.mjs` }) },
+    { type: 'function_call_output', call_id: id, output: `${id}: ` + 'a'.repeat(chars) },
+  ];
+  const sample = [msg('Inspect module'), ...pair('p1', 1200), ...pair('p2', 1200)];
+  const added = estimateTokens(sample.slice(3));
+  const sized = resolveInputSizing(sample, {
+    policy,
+    calibration: { inputTokens: 25000, ledgerLength: 3, model: 'm1', provider: 'p1' },
+    model: 'm1',
+    provider: 'p1',
+  });
+  assert.equal(sized.calibrated, true);
+  assert.equal(sized.addedEstimatedTokens, added);
+  assert.equal(sized.projectedFullPromptTokens, 25000 + added);
+  assert.equal(sized.projectedTokens, Math.max(0, 25000 + added - policy.fixedOverheadTokens));
+  assert.equal(sized.effectiveTokens, Math.max(sized.projectedTokens, sized.estimatedTokens));
+  assert.ok(sized.scale > 1);
+
+  const lower = resolveInputSizing(sample, {
+    policy,
+    calibration: { inputTokens: 100, ledgerLength: 3, model: 'm1', provider: 'p1' },
+    model: 'm1',
+    provider: 'p1',
+  });
+  assert.equal(lower.calibrated, true);
+  assert.ok(lower.projectedTokens < lower.estimatedTokens);
+  assert.equal(lower.effectiveTokens, lower.estimatedTokens, 'max(projected, estimate) keeps the estimate when higher');
+  assert.equal(lower.scale, 1);
+
+  for (const [label, calibration] of [
+    ['null', null],
+    ['zero inputTokens', { inputTokens: 0, ledgerLength: 3 }],
+    ['negative inputTokens', { inputTokens: -10, ledgerLength: 3 }],
+    ['fractional inputTokens', { inputTokens: 1200.5, ledgerLength: 3 }],
+    ['negative ledgerLength', { inputTokens: 20000, ledgerLength: -1 }],
+    ['stale ledgerLength', { inputTokens: 20000, ledgerLength: sample.length + 1 }],
+    ['mismatched model', { inputTokens: 20000, ledgerLength: 3, model: 'other', provider: 'p1' }],
+    ['mismatched provider', { inputTokens: 20000, ledgerLength: 3, model: 'm1', provider: 'other' }],
+  ]) {
+    const res = resolveInputSizing(sample, { policy, calibration, model: 'm1', provider: 'p1' });
+    assert.equal(res.calibrated, false, `${label}: falls back to uncalibrated`);
+    assert.equal(res.projectedTokens, null);
+    assert.equal(res.effectiveTokens, res.estimatedTokens);
+    assert.equal(res.scale, 1);
+  }
+
+  // prepareModelInput: reported input_tokens = 0.9 * window triggers compaction even when estimate is ~0.15 * window (< 0.3 * window)
+  const task = { prompt: 'Inspect repo', prompts: [{ text: 'Inspect repo' }], progress: { version: 1 }, unverifiedOperations: [], model: 'm1', provider: 'p1' };
+  const smallHistory = [msg('Inspect repo'), ...Array.from({ length: 10 }, (_, i) => pair(`k${i}`, 1800)).flat()];
+  const est = estimateTokens(smallHistory);
+  assert.ok(est < 40000 * 0.3, `test premise: estimate (${est}) is below 0.3 * window`);
+  const triggered = prepareModelInput(structuredClone(smallHistory), {
+    policy,
+    task,
+    calibration: { inputTokens: Math.floor(40000 * 0.9), ledgerLength: smallHistory.length - 2, model: 'm1', provider: 'p1' },
+  });
+  assert.ok(triggered.steps.length > 0, 'calibrated sizing triggers compaction before the next request');
+  assert.equal(triggered.sizing.calibrated, true);
+  assert.ok(triggered.sizing.projectedTokens > triggered.sizing.estimatedTokens);
+  assert.ok(estimateTokens(triggered.input) < est, 'compaction reduces what is sent to the model');
+
+  // When provider reports 0 or null, fall back to estimate (no compaction on small history)
+  for (const cal of [{ inputTokens: 0, ledgerLength: smallHistory.length - 2 }, null]) {
+    const uncal = prepareModelInput(structuredClone(smallHistory), { policy, task, calibration: cal });
+    assert.equal(uncal.steps.length, 0, 'small history with 0/null usage does not compact');
+    assert.equal(uncal.sizing.calibrated, false);
+  }
+
+  // Hard envelope: overLimit triggers when calibrated tokens exceed maxHistoryTokens and no safe boundary exists
+  const lockedHistory = [msg('Inspect single huge result'), ...pair('only', 2500)];
+  const over = prepareModelInput(lockedHistory, {
+    policy,
+    task,
+    calibration: { inputTokens: Math.floor(40000 * 0.95), ledgerLength: 1, model: 'm1', provider: 'p1' },
+  });
+  assert.equal(over.overLimit, true, 'calibrated hard check flags overLimit when no safe boundary can shrink below budget');
+  assert.ok(over.steps.some((step) => step.kind === 'skipped'));
+  console.log('PASS resolveInputSizing & prepareModelInput: calibrated trigger, max(projected, estimate), fallback, and hard envelope');
+}
+
+{
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'chatmcp-ac5-agent-'));
+  try {
+    await fs.mkdir(path.join(root, 'src'));
+    await fs.writeFile(path.join(root, 'src', 'app.mjs'), 'export const value = 1;\n');
+    let runNo = 0;
+    const runCalibrated = async (usageSequence) => {
+      runNo += 1;
+      let locked = false;
+      let steps = 0;
+      const calls = [];
+      const window = 40000;
+      const manager = {
+        backend: 'local', workspace: root, generation: 1, instanceId: `ac5-${runNo}`, secrets: [],
+        state() { return { workspace: { path: root }, generation: 1, instanceId: `ac5-${runNo}` }; },
+        acquireTask() { if (locked) return false; locked = true; return true; },
+        releaseTask() { locked = false; },
+        async createAgentSession() {
+          return {
+            catalog: { tools: [{ name: 'local.read_file', originalName: 'read_file', server: 'local', inputSchema: { type: 'object', properties: { path: { type: 'string' } } } }], prompts: [], resources: [], resourceTemplates: [], servers: {} },
+            async close() {},
+            async callTool(_name, args) {
+              return { isError: false, content: [{ type: 'text', text: `${args?.path ?? 'file'}: ` + 'x'.repeat(2800) }], structuredContent: { notVerified: true } };
+            },
+          };
+        },
+      };
+      manager.studio = new StudioWorkspace({ manager, directory: path.join(root, `state-${runNo}`) });
+      const provider = {
+        ready: () => true,
+        snapshot: () => ({ provider: 'fixture', model: 'fixture-ac5' }),
+        state: () => ({ contextWindowTokens: window }),
+        async respond({ input }) {
+          steps += 1;
+          const stepIndex = steps - 1;
+          const compactedHere = String(input[0]?.content?.[0]?.text ?? '').startsWith('STRUCTURED CONTEXT CHECKPOINT')
+            || input.some((item) => item?.type === 'function_call_output' && typeof item.output === 'string' && item.output.includes('[Smart Compaction'));
+          calls.push({ step: steps, items: input.length, estimatedTokens: estimateTokens(input), compactedHere });
+          const usage = stepIndex < usageSequence.length ? usageSequence[stepIndex] : undefined;
+          if (steps <= usageSequence.length) {
+            return {
+              status: 'completed',
+              output: [{ type: 'function_call', call_id: `ac5-call-${steps}`, name: 'read_file', status: 'completed', arguments: JSON.stringify({ path: `src/f${steps}.mjs` }) }],
+              ...(usage !== undefined ? { usage } : {}),
+            };
+          }
+          return {
+            status: 'completed',
+            output: [{ type: 'message', role: 'assistant', phase: 'final', content: [{ type: 'output_text', text: 'Done.' }] }],
+            usage: { input_tokens: 500, output_tokens: 10 },
+          };
+        },
+      };
+      const taskDirectory = path.join(root, `tasks-${runNo}`);
+      const runner = new AgentRunner({ manager, provider, taskDirectory });
+      await runner.load();
+      let timer;
+      try {
+        const started = await runner.start({ prompt: 'Inspect src/app.mjs step by step.', maxSteps: 16 });
+        const finish = await Promise.race([
+          runner.context.done.promise,
+          new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('ac-5 agent test timed out')), 15000); }),
+        ]);
+        assert.equal(finish.status, 'completed', finish.error);
+        const events = (await fs.readFile(path.join(taskDirectory, started.id, 'transcript.jsonl'), 'utf8'))
+          .split('\n').filter(Boolean).map((line) => JSON.parse(line));
+        return { finish, calls, events, window };
+      } finally {
+        clearTimeout(timer);
+        await runner.shutdown();
+      }
+    };
+
+    // Case 1: Turns 1..9 report modest usage (3,000), Turn 10 reports 0.9 * window (36,000) while estimate < 0.3 * window.
+    // Compaction must run BEFORE request 11, emit calibration { estimatedTokens, projectedTokens }, and then clear calibration
+    // after the compacted Turn 11 so Turn 12 does NOT compact again.
+    const calibratedRun = await runCalibrated([
+      { input_tokens: 3000, output_tokens: 20 },
+      { input_tokens: 3000, output_tokens: 20 },
+      { input_tokens: 3000, output_tokens: 20 },
+      { input_tokens: 3000, output_tokens: 20 },
+      { input_tokens: 3000, output_tokens: 20 },
+      { input_tokens: 3000, output_tokens: 20 },
+      { input_tokens: 3000, output_tokens: 20 },
+      { input_tokens: 3000, output_tokens: 20 },
+      { input_tokens: 3000, output_tokens: 20 },
+      { input_tokens: Math.floor(40000 * 0.9), output_tokens: 20 },
+      { input_tokens: Math.floor(40000 * 0.9), output_tokens: 20 },
+    ]);
+    assert.ok(calibratedRun.calls[9].estimatedTokens < calibratedRun.window * 0.3, 'premise: estimate stays below 0.3 * window');
+    assert.equal(calibratedRun.calls[9].compactedHere, false, 'turns 1..10 do not compact on modest usage');
+    assert.equal(calibratedRun.calls[10].compactedHere, true, 'turn 11 compacts before the model request after 0.9 * window usage');
+    assert.equal(calibratedRun.calls[11].compactedHere, false, 'calibration is cleared after a compacted turn so turn 12 does not falsely re-compact');
+    const compactEvents = calibratedRun.events.filter((e) => e.type === 'context_compaction');
+    assert.ok(compactEvents.length >= 1, 'context_compaction event emitted');
+    const calDetail = compactEvents[0].detail?.calibration;
+    assert.ok(calDetail && calDetail.calibrated === true, 'context_compaction carries calibration telemetry');
+    assert.equal(calDetail.reportedInputTokens, Math.floor(40000 * 0.9));
+    assert.ok(Number.isInteger(calDetail.estimatedTokens) && calDetail.estimatedTokens > 0);
+    assert.ok(Number.isInteger(calDetail.projectedTokens) && calDetail.projectedTokens > calDetail.estimatedTokens);
+
+    // Case 2: Gateway reporting 0 or null falls back to estimate and does not falsely trigger compaction
+    const fallbackRun = await runCalibrated([
+      { input_tokens: 0, output_tokens: 10 },
+      null,
+      { input_tokens: 0, output_tokens: 10 },
+    ]);
+    assert.equal(fallbackRun.events.filter((e) => e.type === 'context_compaction').length, 0, '0/null usage never triggers false compaction');
+    assert.ok(fallbackRun.calls.every((c) => !c.compactedHere));
+    console.log('PASS AgentRunner ac-5: calibrated compaction on 0.9*window usage, event telemetry, stale clear after compaction, and 0/null fallback');
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
+  }
 }

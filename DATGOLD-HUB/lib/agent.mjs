@@ -11,7 +11,7 @@ import { DoneGate, GATE_EVENT, GATE_STATUS, gateCompletion, gateNotice, gateVeri
 import { decomposeCodingTask, evidenceReport, planInstructions, recoveryInstructions, updateGoalPlan, verifyHostEvidence, assessCompletionEvidence, classifyTaskCompletion } from './agent-autonomy.mjs';
 import { injectRepoMapIntoInstructions, resolveEffectiveContextBudget } from './context-compaction.mjs';
 import { optimizeToolResult, TOKEN_AGENT_INSTRUCTIONS, purgeTokenTask } from './token-optimization.mjs';
-import { RequestMeter, accumulateReportedUsage } from './request-budget.mjs';
+import { RequestMeter, accumulateReportedUsage, reportedTokenCount } from './request-budget.mjs';
 import { AUTO_ACCEPTED_BY, acceptObjectiveCriterion, autoAcceptVerifiedChecks, availableObjectiveReceipts, objectiveReceiptId } from './objective-acceptance.mjs';
 import { createCostLedger, updateCostLedger } from './model-cost.mjs';
 import { AGENT_OUTPUT_TOKENS as MAX_OUTPUT_TOKENS } from './model-facts.mjs';
@@ -1261,7 +1261,7 @@ export class AgentRunner {
       task.pendingCall = null;
     }
     const budget = new RequestMeter({used:task.usage});
-    const context = { task, requestBudget: budget, controller: new AbortController(), deadline: maxMinutes === null ? Infinity : Date.now() + maxMinutes * 60000, done: deferred(), session: null, closePromise: null, seenCalls: new Set(), callTrees: new Map(), history: new HistoryLedger(), inFlight: null, resumeEvidence:priorContext };
+    const context = { task, requestBudget: budget, controller: new AbortController(), deadline: maxMinutes === null ? Infinity : Date.now() + maxMinutes * 60000, done: deferred(), session: null, closePromise: null, seenCalls: new Set(), callTrees: new Map(), history: new HistoryLedger(), inFlight: null, lastInputCalibration: null, resumeEvidence:priorContext };
     this.tasks.set(id, task); this.activeTaskId = id; this.context = context;
     // Held on the gate before anything of the run can call a tool (the policy is the gate's: it outlives this run until the plan is approved).
     if (planOnly(task)) this.#holdPlan(task);
@@ -1763,18 +1763,28 @@ export class AgentRunner {
         if (policy.maxHistoryTokens < 1000 && policy.source !== 'conservative_fallback')
           throw fault('context_limit','Context window quá nhỏ so với instructions và tool schemas; hãy tăng context hoặc giảm số schema.');
         // Both stages start at the owner's percent of the history budget (Settings; 80 when none is chosen), and what the checkpoint keeps is checked (lib/compaction-v2.mjs).
-        const prepared = prepareModelInput(modelInput, { policy, task, percent: this.agentOptions.autoCompactPercent });
+        const preCompactLength = modelInput.length;
+        const prepared = prepareModelInput(modelInput, { policy, task, percent: this.agentOptions.autoCompactPercent, calibration: context.lastInputCalibration });
         modelInput = prepared.input;
+        const compactedThisTurn = prepared.steps.some((step) => step.kind === 'trim' || step.kind === 'checkpoint');
+        const calibrationTelemetry = {
+          estimatedTokens: prepared.sizing.estimatedTokens,
+          projectedTokens: prepared.sizing.projectedTokens,
+          projectedFullPromptTokens: prepared.sizing.projectedFullPromptTokens,
+          reportedInputTokens: prepared.sizing.reportedInputTokens,
+          effectiveTokens: prepared.sizing.effectiveTokens,
+          calibrated: prepared.sizing.calibrated,
+        };
         for (const step of prepared.steps) {
           if (step.kind === 'trim') await this.#event(task,'context_compaction',
             'Đã rút gọn bản sao lịch sử gửi model; giữ nguyên kết quả tool gốc và call_id.',
-            {},{stats:step.stats,policySource:policy.source});
+            {},{stats:step.stats,policySource:policy.source,calibration:calibrationTelemetry});
           else if (step.kind === 'checkpoint') await this.#event(task,'context_compaction',
             'Auto compact: đã tóm tắt lịch sử cũ; giữ nguyên các lời gọi tool mới và checkpoint công việc.'+pictureNotice(step.stats.omittedPictures)+retentionNotice(step.retention),
-            {},{strategy:'rolling-checkpoint',stats:step.stats,retention:step.retention,policySource:policy.source,compactPercent:this.agentOptions.autoCompactPercent});
+            {},{strategy:'rolling-checkpoint',stats:step.stats,retention:step.retention,policySource:policy.source,compactPercent:this.agentOptions.autoCompactPercent,calibration:calibrationTelemetry});
           else await this.#event(task,'context_compaction_skipped',
             'Không có ranh giới an toàn để compact; không xóa tool receipts hoặc hình ảnh mới nhất.',
-            {},{stats:step.stats,policySource:policy.source});
+            {},{stats:step.stats,policySource:policy.source,calibration:calibrationTelemetry});
         }
         // A known capacity is a hard envelope: do not erase the newest
         // tool result or silently replay a mutation to fit a model request.
@@ -1814,6 +1824,10 @@ export class AgentRunner {
         task.modelCost = updateCostLedger(task.modelCost, response.usage,
           task.effectiveProfile?.ratesUsdPerMillion??null,{catalog:context.pricing??null});
         context.requestBudget.recordUsage(response.usage?.input_tokens ?? 0, response.usage?.output_tokens ?? 0);
+        const reportedInput = reportedTokenCount(response.usage?.input_tokens);
+        context.lastInputCalibration = !compactedThisTurn && reportedInput !== null && reportedInput > 0
+          ? { inputTokens: reportedInput, ledgerLength: preCompactLength, model: task.model ?? null, provider: task.provider ?? null }
+          : null;
         await this.#persist(task, { at: now(), type: 'model_response', step: task.steps, response });
         if (response.status !== 'completed') {
           const reason = response.incomplete_details?.reason ?? response.error?.message ?? response.status ?? 'unknown';
