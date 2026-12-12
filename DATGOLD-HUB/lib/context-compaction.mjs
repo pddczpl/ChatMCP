@@ -4,7 +4,7 @@
 // 2. Compacts conversation & tool call history in-place without breaking call_id pairing.
 
 import { CodeIntelligenceEngine } from './code-intelligence.mjs';
-import { usableContextWindow } from './context-window.mjs';
+import { CONTEXT_WINDOW_MIN, usableContextWindow } from './context-window.mjs';
 import { plannedOutputFor, safetyMarginFor } from './context-reserve.mjs';
 
 const STOP_WORDS = new Set([
@@ -55,14 +55,23 @@ export const FALLBACK_CAPACITY_TOKENS = 32768;
 // The most characters of the entry that replaces the old messages (checkpoint of the task + excerpts of the last messages): about 6,300 tokens.
 const ENTRY_CHARS = 24000;
 export function resolveEffectiveContextBudget({
-  contextWindowTokens = null, modelMetadataTokens = null,
+  contextWindowTokens = null, modelMetadataTokens = null, modelMaxInputTokens = null,
   instructions = '', tools = [], maxOutputTokens = 16384,
 } = {}) {
+  const validLimit = (value) => (Number.isSafeInteger(value) && value >= CONTEXT_WINDOW_MIN ? value : null);
   const configuredWindow = usableContextWindow(contextWindowTokens);
   const metadataWindow = usableContextWindow(modelMetadataTokens);
+  const maxInputWindow = validLimit(modelMaxInputTokens);
   const source = configuredWindow !== null ? 'provider_configuration'
     : metadataWindow !== null ? 'trusted_model_metadata' : 'conservative_fallback';
   const capacityTokens = configuredWindow ?? metadataWindow ?? FALLBACK_CAPACITY_TOKENS;
+  const confirmedLimitTokens = maxInputWindow !== null
+    ? maxInputWindow
+    : source === 'conservative_fallback'
+      ? null
+      : source === 'trusted_model_metadata'
+        ? (validLimit(modelMetadataTokens) ?? capacityTokens)
+        : capacityTokens;
   const outputLimit = Number.isSafeInteger(maxOutputTokens) && maxOutputTokens > 0 ? maxOutputTokens : 16384;
   const plannedOutputTokens = plannedOutputFor(capacityTokens, outputLimit);
   const reservedOutputTokens = source === 'conservative_fallback' ? outputLimit : plannedOutputTokens;
@@ -70,7 +79,7 @@ export function resolveEffectiveContextBudget({
   const fixedOverheadTokens = estimateTokens({ instructions, tools }) + 256;
   const maxHistoryTokens = Math.max(0, capacityTokens - plannedOutputTokens - safetyMarginTokens - fixedOverheadTokens);
   return Object.freeze({
-    source, capacityTokens, maxHistoryTokens,
+    source, capacityTokens, confirmedLimitTokens, maxHistoryTokens,
     compactAtTokens: Math.floor(maxHistoryTokens * 0.80), // the default of the owner's setting (lib/compaction-v2.mjs DEFAULT_COMPACT_PERCENT)
     tailTokens: Math.max(1000, Math.floor(maxHistoryTokens * 0.68)),
     reservedOutputTokens, plannedOutputTokens, safetyMarginTokens, fixedOverheadTokens,
@@ -415,10 +424,22 @@ export function compactConversationHistory(
  * pairs. It never receives orphan tool results or a fabricated test receipt.
  */
 export function compactRollingContext(input, { maxTokens = 24000, tailTokens = 16000,
-  taskCheckpoint = '', minRecentItems = 5 } = {}) {
-  if (!Array.isArray(input) || estimateTokens(input) <= maxTokens)
-    return { history: input, compacted: false, stats: { beforeTokens: estimateTokens(input), afterTokens: estimateTokens(input), omittedItems: 0 } };
+  taskCheckpoint = '', minRecentItems = 5, tokenScale = 1 } = {}) {
+  const scale = Number.isFinite(tokenScale) && tokenScale > 1 ? tokenScale : 1;
+  const scaledTokens = (value) => Math.ceil(estimateTokens(value) * scale);
   const beforeTokens = estimateTokens(input);
+  const beforeScaled = scaledTokens(input);
+  if (!Array.isArray(input) || beforeScaled <= maxTokens)
+    return {
+      history: input,
+      compacted: false,
+      stats: {
+        beforeTokens,
+        afterTokens: beforeTokens,
+        omittedItems: 0,
+        ...(scale > 1 ? { effectiveBeforeTokens: beforeScaled, effectiveAfterTokens: beforeScaled } : {}),
+      },
+    };
   // The front of the checkpoint is what matters most (the request and the instructions of the owner: lib/compaction-v2.mjs writes them first): one that is too long loses its end.
   const checkpoint = String(taskCheckpoint || '').slice(0, ENTRY_CHARS - 2000);
   // Short-form recap of original user instructions and assistant outputs.
@@ -459,7 +480,7 @@ export function compactRollingContext(input, { maxTokens = 24000, tailTokens = 1
   let chosen = -1;
   for (let start = 1; start <= minStart; start++) {
     const suffix = input.slice(start);
-    if (estimateTokens(suffix) > budget) continue;
+    if (scaledTokens(suffix) > budget) continue;
     callIds.clear();
     let valid = true;
     const outputIds = new Set();
@@ -475,8 +496,11 @@ export function compactRollingContext(input, { maxTokens = 24000, tailTokens = 1
     chosen = start; break;
   }
   if (chosen < 0) return {history: input, compacted: false,
-    stats: {beforeTokens,afterTokens:beforeTokens,omittedItems:0,reason:'no_safe_call_boundary'}};
+    stats: {beforeTokens,afterTokens:beforeTokens,omittedItems:0,reason:'no_safe_call_boundary',
+      ...(scale > 1 ? { effectiveBeforeTokens: beforeScaled, effectiveAfterTokens: beforeScaled } : {})}};
   const left = countPictures(input.slice(0, chosen));
   const history = [left > 0 ? checkpointOf(left) : entry, ...input.slice(chosen)];
-  return {history,compacted:true,stats:{beforeTokens,afterTokens:estimateTokens(history),omittedItems:chosen,omittedPictures:left,checkpointTokens:estimateTokens(history[0])}};
+  const afterTokens = estimateTokens(history);
+  return {history,compacted:true,stats:{beforeTokens,afterTokens,omittedItems:chosen,omittedPictures:left,checkpointTokens:estimateTokens(history[0]),
+    ...(scale > 1 ? { effectiveBeforeTokens: beforeScaled, effectiveAfterTokens: estimateTokens(history[0]) + scaledTokens(history.slice(1)) } : {})}};
 }

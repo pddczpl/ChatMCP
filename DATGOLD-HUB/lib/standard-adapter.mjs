@@ -126,7 +126,13 @@ const waited = (ms) => (ms >= 60000 ? `${Math.round(ms / 60000)} phút` : `${Mat
  * A stream that is cut or damaged is NOT an answer; the same model request is made once more without a stream (no tool has run, so nothing can be replayed), and the caller is told
  * to remember. What had been shown is taken back (`onStreamReset`) before anything is repeated. An error inside the stream is handled as the HTTP error it would have been.
  */
-export async function respondStandard(ctx, { input, instructions, tools = [], signal, onStatus = async () => {}, onToken = () => {}, onStreamReset = () => {}, maxOutputTokens, beforeModelRequest = () => {} } = {}) {
+export async function respondStandard(ctx, options = {}) {
+  let sentView = null;
+  const result = await executeStandard(ctx, options, (view) => { sentView = view; });
+  return sentView?.changed ? { ...result, payloadCompacted: true, sentInput: sentView.history } : result;
+}
+
+async function executeStandard(ctx, { input, instructions, tools = [], signal, onStatus = async () => {}, onToken = () => {}, onStreamReset = () => {}, maxOutputTokens, beforeModelRequest = () => {} } = {}, onView = null) {
   const limits = { ...LIMITS, ...ctx.limits };
   // Thinking blocks (Anthropic): only the round that waits for a tool result keeps its own; the signatures of older rounds are never sent again and must not count as conversation.
   const history = withoutStaleThinking(pairToolCalls(input));
@@ -181,6 +187,7 @@ export async function respondStandard(ctx, { input, instructions, tools = [], si
     const view = maxBytes === null
       ? { history, changed: false, after: null }
       : compactHistory(history, { maxBytes, keepRecent: limits.keepRecent[Math.min(counters.compactions, limits.keepRecent.length - 1)] });
+    onView?.(view);
     if (counters.compactions > 0 && view.after !== null && view.after >= rejectedBytes) {
       throw fail('gateway_context_length', 'Cuộc hội thoại vẫn vượt giới hạn ngữ cảnh của model dù đã rút gọn tối đa. Chọn model có ngữ cảnh lớn hơn, đặt đúng "Ngữ cảnh model" trong cấu hình, hoặc bắt đầu phiên mới.');
     }

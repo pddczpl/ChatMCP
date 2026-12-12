@@ -83,7 +83,8 @@ function promptText(item) {
 /** The minimal gateway is NOT a function-calling endpoint. Use ONE plain user
  * message so even gateways that only inspect contents[0] see the entire context.
  * Treat the transcript as data, not new privileged instructions. */
-export function geminiTextEnvelope(history, instructions, tools, {maxRequestBytes = 96 * 1024, repairHint = ''} = {}) {
+/** Build a Gemini text-only envelope and report whether the full transcript was compacted to fit maxRequestBytes. */
+export function buildGeminiTextEnvelope(history, instructions, tools, {maxRequestBytes = 96 * 1024, repairHint = ''} = {}) {
   const selectedTools = selectGeminiTextTools(tools, maxRequestBytes);
   const schemas = selectedTools.map(t=>({name:t.name,description:t.description,parameters:t.parameters}));
   const actionContract = geminiTextActionContract(selectedTools);
@@ -141,7 +142,7 @@ ${actionContract}
   const bodySize = value => Buffer.byteLength(JSON.stringify(value), 'utf8');
   const suffix = repairHint ? [repairHint] : [];
   const full = envelope([policy,...transcript,next,...suffix]);
-  if (bodySize(full) <= maxRequestBytes) return full;
+  if (bodySize(full) <= maxRequestBytes) return { body: full, compacted: false };
   if (!Number.isInteger(maxRequestBytes) || maxRequestBytes < 12 * 1024)
     throw Object.assign(new Error('Gemini context budget phải >= 12 KiB.'), {code:'gateway_context_budget'});
 
@@ -188,7 +189,7 @@ ${actionContract}
         `History events omitted entirely: ${transcript.length-window.length}. Tool results abbreviated here: ${window.filter(x=>transcript[x.index].startsWith('MCP TOOL RESULT') && x.text.length<transcript[x.index].length).length}.`
       ].join(' ');
       const view=envelope([policy,note,...window.map(x=>x.text),next,...suffix]);
-      if (bodySize(view)<=maxRequestBytes) return view;
+      if (bodySize(view)<=maxRequestBytes) return { body: view, compacted: true };
       // Preserve the first task prompt, newest task prompt and latest MCP result
       // while evicting oldest intermediary excerpts. Everything is still local.
       const removable=window.findIndex(x=>x.index!==firstUser && x.index!==lastUser && x.index!==lastResult);
@@ -198,6 +199,10 @@ ${actionContract}
     scale /= 2;
   }
   throw Object.assign(new Error(`Gemini context không thể thu gọn vào giới hạn request ${maxRequestBytes} bytes mà vẫn giữ hướng dẫn an toàn.`),{code:'gateway_context_budget'});
+}
+
+export function geminiTextEnvelope(history, instructions, tools, options = {}) {
+  return buildGeminiTextEnvelope(history, instructions, tools, options).body;
 }
 
 function parseAction(text){

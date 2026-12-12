@@ -139,29 +139,119 @@ export function retentionReport(history, facts, { omittedInstructions = 0 } = {}
 }
 
 /**
+ * Estimate the history size in tokens, calibrated against the previous model response's reported `input_tokens` when valid.
+ * Falls back to `estimateTokens(input)` whenever calibration is absent, non-positive, stale, or mismatched by model/provider.
+ */
+export function resolveInputSizing(input, { policy, calibration = null, model = null, provider = null } = {}) {
+  const estimatedTokens = estimateTokens(input);
+  const length = Array.isArray(input) ? input.length : 0;
+  const modelMatches = model == null || calibration?.model == null || calibration.model === model;
+  const providerMatches = provider == null || calibration?.provider == null || calibration.provider === provider;
+  const confirmedLimit = policy?.source === 'conservative_fallback'
+    ? (Number.isFinite(policy?.confirmedLimitTokens) && policy.confirmedLimitTokens > 0 ? policy.confirmedLimitTokens : null)
+    : (Number.isFinite(policy?.confirmedLimitTokens) && policy.confirmedLimitTokens > 0
+      ? policy.confirmedLimitTokens
+      : (Number.isFinite(policy?.capacityTokens) && policy.capacityTokens > 0 ? policy.capacityTokens : null));
+  const withinConfirmedLimit = confirmedLimit === null || calibration?.inputTokens <= confirmedLimit;
+  const valid = Boolean(
+    calibration
+    && typeof calibration === 'object'
+    && Number.isSafeInteger(calibration.inputTokens)
+    && calibration.inputTokens > 0
+    && Number.isSafeInteger(calibration.ledgerLength)
+    && calibration.ledgerLength >= 0
+    && calibration.ledgerLength <= length
+    && modelMatches
+    && providerMatches
+    && withinConfirmedLimit
+  );
+  if (!valid) {
+    return {
+      estimatedTokens,
+      projectedTokens: null,
+      projectedFullPromptTokens: null,
+      reportedInputTokens: null,
+      addedEstimatedTokens: null,
+      effectiveTokens: estimatedTokens,
+      scale: 1,
+      calibrated: false,
+    };
+  }
+  const addedEstimatedTokens = estimateTokens(input.slice(calibration.ledgerLength));
+  const projectedFullPromptTokens = calibration.inputTokens + addedEstimatedTokens;
+  const fixedOverhead = Number.isFinite(policy?.fixedOverheadTokens) && policy.fixedOverheadTokens > 0 ? policy.fixedOverheadTokens : 0;
+  const projectedTokens = Math.max(0, projectedFullPromptTokens - fixedOverhead);
+  const effectiveTokens = Math.max(projectedTokens, estimatedTokens);
+  const scale = estimatedTokens > 0 ? Math.max(1, effectiveTokens / estimatedTokens) : 1;
+  return {
+    estimatedTokens,
+    projectedTokens,
+    projectedFullPromptTokens,
+    reportedInputTokens: calibration.inputTokens,
+    addedEstimatedTokens,
+    effectiveTokens,
+    scale,
+    calibrated: true,
+  };
+}
+
+/**
  * What the model is sent. `history` is compacted in place by the first stage (as before); the checkpoint stage returns a new list.
  * Both stages start from `percent` of the history budget; the hard envelope is the whole budget (`overLimit`, for a window that is known).
- * @returns {{input: object[], steps: Array<{kind: 'trim'|'checkpoint'|'skipped', stats: object, retention?: object}>, trigger: number, overLimit: boolean}}
+ * @returns {{input: object[], steps: Array<{kind: 'trim'|'checkpoint'|'skipped', stats: object, retention?: object}>, trigger: number, sizing: object, overLimit: boolean}}
  */
-export function prepareModelInput(history, { policy, task, percent = DEFAULT_COMPACT_PERCENT } = {}) {
+export function prepareModelInput(history, { policy, task, percent = DEFAULT_COMPACT_PERCENT, calibration = null } = {}) {
   let input = history;
   const steps = [];
   const trigger = compactTrigger(policy, percent);
-  if (estimateTokens(input) > trigger) {
-    const compacted = compactConversationHistory(input, { maxHistoryTokens: Math.max(1000, policy.maxHistoryTokens), preserveRecentOutputs: 4, deduplicateReads: true });
+  const sizing = resolveInputSizing(input, { policy, calibration, model: task?.model ?? null, provider: task?.provider ?? null });
+  if (sizing.effectiveTokens > trigger) {
+    const compacted = compactConversationHistory(input, {
+      maxHistoryTokens: Math.max(1000, Math.floor(policy.maxHistoryTokens / sizing.scale)),
+      preserveRecentOutputs: 4,
+      deduplicateReads: true,
+    });
     if (compacted.compacted) steps.push({ kind: 'trim', stats: compacted.stats });
   }
-  if (estimateTokens(input) > trigger) {
+  const afterTrimEstimated = estimateTokens(input);
+  const effectiveAfterTrim = Math.ceil(afterTrimEstimated * sizing.scale);
+  if (effectiveAfterTrim > trigger) {
     // A budget with little room gets a smaller checkpoint: at most a sixth of it.
     const maxChars = Math.max(4000, Math.min(FULL_CHARS, Math.floor(policy.maxHistoryTokens * 3.8 / 6)));
     const checkpoint = buildCheckpoint(task, input, { maxChars });
-    const reduced = compactRollingContext(input, { maxTokens: trigger, tailTokens: Math.min(trigger, policy.tailTokens), taskCheckpoint: checkpoint.text });
+    const reduced = compactRollingContext(input, {
+      maxTokens: trigger,
+      tailTokens: Math.min(trigger, policy.tailTokens),
+      taskCheckpoint: checkpoint.text,
+      tokenScale: sizing.scale,
+    });
     if (reduced.compacted) {
-      input = reduced.history;
-      steps.push({ kind: 'checkpoint', stats: reduced.stats, retention: retentionReport(input, checkpoint.facts, { omittedInstructions: checkpoint.omittedInstructions }) });
+      const afterCheckpointTokens = estimateTokens(reduced.history);
+      if (afterCheckpointTokens > policy.maxHistoryTokens && afterTrimEstimated <= policy.maxHistoryTokens) {
+        steps.push({
+          kind: 'skipped',
+          stats: {
+            beforeTokens: afterTrimEstimated,
+            afterTokens: afterTrimEstimated,
+            omittedItems: 0,
+            reason: 'checkpoint_exceeds_budget',
+            ...(sizing.scale > 1 ? { effectiveBeforeTokens: effectiveAfterTrim, effectiveAfterTokens: effectiveAfterTrim } : {}),
+          },
+        });
+      } else {
+        input = reduced.history;
+        steps.push({ kind: 'checkpoint', stats: reduced.stats, retention: retentionReport(input, checkpoint.facts, { omittedInstructions: checkpoint.omittedInstructions }) });
+      }
     } else steps.push({ kind: 'skipped', stats: reduced.stats });
   }
-  return { input, steps, trigger, overLimit: policy.source !== 'conservative_fallback' && estimateTokens(input) > policy.maxHistoryTokens };
+  const finalEstimatedTokens = estimateTokens(input);
+  return {
+    input,
+    steps,
+    trigger,
+    sizing: { ...sizing, finalEstimatedTokens },
+    overLimit: policy.source !== 'conservative_fallback' && finalEstimatedTokens > policy.maxHistoryTokens,
+  };
 }
 
 /** What the person is told after a compaction about what was kept: the count, and what is missing or was left out on purpose. Nothing when there is nothing to say. */
