@@ -147,6 +147,8 @@ export function resolveInputSizing(input, { policy, calibration = null, model = 
   const length = Array.isArray(input) ? input.length : 0;
   const modelMatches = model == null || calibration?.model == null || calibration.model === model;
   const providerMatches = provider == null || calibration?.provider == null || calibration.provider === provider;
+  const withinCapacity = !(Number.isFinite(policy?.capacityTokens) && policy.capacityTokens > 0)
+    || calibration?.inputTokens <= policy.capacityTokens;
   const valid = Boolean(
     calibration
     && typeof calibration === 'object'
@@ -157,6 +159,7 @@ export function resolveInputSizing(input, { policy, calibration = null, model = 
     && calibration.ledgerLength <= length
     && modelMatches
     && providerMatches
+    && withinCapacity
   );
   if (!valid) {
     return {
@@ -224,13 +227,16 @@ export function prepareModelInput(history, { policy, task, percent = DEFAULT_COM
     } else steps.push({ kind: 'skipped', stats: reduced.stats });
   }
   const finalEstimatedTokens = estimateTokens(input);
-  const finalEffectiveTokens = Math.ceil(finalEstimatedTokens * sizing.scale);
+  const checkpointed = steps.some((step) => step.kind === 'checkpoint');
+  const finalEffectiveTokens = checkpointed
+    ? estimateTokens(input[0]) + Math.ceil(estimateTokens(input.slice(1)) * sizing.scale)
+    : Math.ceil(finalEstimatedTokens * sizing.scale);
   return {
     input,
     steps,
     trigger,
     sizing: { ...sizing, finalEstimatedTokens, finalEffectiveTokens },
-    overLimit: policy.source !== 'conservative_fallback' && finalEffectiveTokens > policy.maxHistoryTokens,
+    overLimit: policy.source !== 'conservative_fallback' && finalEstimatedTokens > policy.maxHistoryTokens,
   };
 }
 

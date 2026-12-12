@@ -450,6 +450,7 @@ try{
     ['stale ledgerLength', { inputTokens: 20000, ledgerLength: sample.length + 1 }],
     ['mismatched model', { inputTokens: 20000, ledgerLength: 3, model: 'other', provider: 'p1' }],
     ['mismatched provider', { inputTokens: 20000, ledgerLength: 3, model: 'm1', provider: 'other' }],
+    ['over capacity', { inputTokens: policy.capacityTokens + 1, ledgerLength: 3, model: 'm1', provider: 'p1' }],
   ]) {
     const res = resolveInputSizing(sample, { policy, calibration, model: 'm1', provider: 'p1' });
     assert.equal(res.calibrated, false, `${label}: falls back to uncalibrated`);
@@ -480,15 +481,22 @@ try{
     assert.equal(uncal.sizing.calibrated, false);
   }
 
-  // Hard envelope: overLimit triggers when calibrated tokens exceed maxHistoryTokens and no safe boundary exists
+  // Calibrated history without a safe boundary triggers compaction attempt (skipped) without falsely aborting on estimate <= maxHistoryTokens
   const lockedHistory = [msg('Inspect single huge result'), ...pair('only', 2500)];
   const over = prepareModelInput(lockedHistory, {
     policy,
     task,
     calibration: { inputTokens: Math.floor(40000 * 0.95), ledgerLength: 1, model: 'm1', provider: 'p1' },
   });
-  assert.equal(over.overLimit, true, 'calibrated hard check flags overLimit when no safe boundary can shrink below budget');
+  assert.equal(over.sizing.calibrated, true);
   assert.ok(over.steps.some((step) => step.kind === 'skipped'));
+  assert.equal(over.overLimit, false, 'calibrated-only size does not falsely abort when actual estimate fits maxHistoryTokens');
+
+  // Hard envelope: overLimit triggers when actual estimated tokens exceed maxHistoryTokens and no safe boundary exists
+  const hugeHistory = [msg('Inspect single truly over-limit result'), ...pair('huge', Math.ceil(policy.maxHistoryTokens * 4.5))];
+  const overActual = prepareModelInput(hugeHistory, { policy, task });
+  assert.equal(overActual.overLimit, true, 'hard check flags overLimit when actual estimate exceeds maxHistoryTokens with no safe boundary');
+  assert.ok(overActual.steps.some((step) => step.kind === 'skipped'));
   console.log('PASS resolveInputSizing & prepareModelInput: calibrated trigger, max(projected, estimate), fallback, and hard envelope');
 }
 

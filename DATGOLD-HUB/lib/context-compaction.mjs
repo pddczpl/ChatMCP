@@ -464,7 +464,7 @@ export function compactRollingContext(input, { maxTokens = 24000, tailTokens = 1
     return { role: 'user', content: [{type:'input_text',text:[...head, historical.length > room ? historical.slice(historical.length - room) : historical, ...tail].join('\n')}] };
   };
   const entry = checkpointOf(0);
-  const budget = Math.max(1000, Math.min(tailTokens, maxTokens - scaledTokens(entry) - 1000));
+  const budget = Math.max(1000, Math.min(tailTokens, maxTokens - estimateTokens(entry) - 1000));
   const minStart = Math.max(1, input.length - minRecentItems);
   const callIds = new Set();
   // Pick earliest valid start whose suffix fits, preserving all call/result pairs.
@@ -493,5 +493,5 @@ export function compactRollingContext(input, { maxTokens = 24000, tailTokens = 1
   const history = [left > 0 ? checkpointOf(left) : entry, ...input.slice(chosen)];
   const afterTokens = estimateTokens(history);
   return {history,compacted:true,stats:{beforeTokens,afterTokens,omittedItems:chosen,omittedPictures:left,checkpointTokens:estimateTokens(history[0]),
-    ...(scale > 1 ? { effectiveBeforeTokens: beforeScaled, effectiveAfterTokens: scaledTokens(history) } : {})}};
+    ...(scale > 1 ? { effectiveBeforeTokens: beforeScaled, effectiveAfterTokens: estimateTokens(history[0]) + scaledTokens(history.slice(1)) } : {})}};
 }
