@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { AgentRunner, ROUTER_TOOLS } from '../lib/agent.mjs';
 import { GatewayProvider } from '../lib/gateway-provider.mjs';
-import { geminiTextEnvelope, selectGeminiTextTools } from '../lib/gemini-compat.mjs';
+import { buildGeminiTextEnvelope, geminiTextEnvelope, selectGeminiTextTools } from '../lib/gemini-compat.mjs';
 import { respondStandard } from '../lib/standard-adapter.mjs';
 
 const results=[];
@@ -339,5 +339,185 @@ for(const x of results)console.log('PASS',x);
     console.log('PASS P2 adapter compaction calibration: Gemini 413 drops stale calibration; standard-adapter aligns sentInput view & calibration');
   } finally {
     await fs.rm(tmp2, { recursive: true, force: true, maxRetries: 10, retryDelay: 60 });
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Follow-up review #1: Gemini text-protocol must read `compacted` directly from the payload builder (not `sourceContextBytes > wireBytes`),
+// so truncation when tools + wrapper push wireBytes >= sourceContextBytes still sets payloadCompacted=true and drops calibration.
+// ---------------------------------------------------------------------------------------------------------------------------------
+{
+  const tmp3 = await fs.mkdtemp(path.join(os.tmpdir(), 'chatmcp-gem-text-compacted-'));
+  try {
+    const schemaTools = [
+      ...ROUTER_TOOLS,
+      ...Array.from({ length: 28 }, (_, i) => ({
+        name: `extra_tool_${i}`,
+        description: `Helper schema ${i}: ` + 'd'.repeat(750),
+        parameters: { type: 'object', properties: { target: { type: 'string', description: 'p'.repeat(120) } } },
+      })),
+    ];
+    const smallFitInput = [{ role: 'user', content: [{ type: 'input_text', text: 'short prompt' }] }];
+    const packedInput = [
+      { role: 'user', content: [{ type: 'input_text', text: 'Inspect files step by step.' }] },
+      ...Array.from({ length: 4 }, (_, i) => [
+        { type: 'function_call', call_id: `tc-${i}`, name: 'mcp_call', arguments: JSON.stringify({ step: i }) },
+        { type: 'function_call_output', call_id: `tc-${i}`, output: `DOC_${i}_` + 'k'.repeat(7000) },
+      ]).flat(),
+      { type: 'function_call', call_id: 'tc-big', name: 'mcp_call', arguments: JSON.stringify({ step: 99 }) },
+      { type: 'function_call_output', call_id: 'tc-big', output: 'TAIL_BIG_' + 'z'.repeat(45500) },
+    ];
+    const shortInstr = 'Be accurate.';
+    const packedSourceBytes = Buffer.byteLength(JSON.stringify(packedInput), 'utf8') + Buffer.byteLength(shortInstr, 'utf8');
+    const directFitBuilt = buildGeminiTextEnvelope(smallFitInput, shortInstr, schemaTools, { maxRequestBytes: 96 * 1024 });
+    assert.equal(directFitBuilt.compacted, false, 'buildGeminiTextEnvelope reports compacted=false when envelope fits within budget');
+    assert.deepEqual(directFitBuilt.body, geminiTextEnvelope(smallFitInput, shortInstr, schemaTools, { maxRequestBytes: 96 * 1024 }));
+    const directCompactBuilt = buildGeminiTextEnvelope(packedInput, shortInstr, schemaTools, { maxRequestBytes: 96 * 1024 });
+    assert.equal(directCompactBuilt.compacted, true, 'buildGeminiTextEnvelope reports compacted=true when transcript exceeds budget');
+    assert.deepEqual(directCompactBuilt.body, geminiTextEnvelope(packedInput, shortInstr, schemaTools, { maxRequestBytes: 96 * 1024 }));
+    const seenWires = [];
+    let gemTextCall = 0;
+    const tpProvider = new GatewayProvider({
+      directory: path.join(tmp3, 'gw'),
+      bundleRoot: tmp3,
+      manager: { secrets: [] },
+      env: {},
+      fetchImpl: async (_url, opts) => {
+        const parsed = JSON.parse(opts.body);
+        if (parsed.systemInstruction !== undefined || parsed.tools !== undefined) {
+          return { status: 400, ok: false, async text() { return JSON.stringify({ error: { message: 'unsupported request field' } }); } };
+        }
+        seenWires.push({ bytes: Buffer.byteLength(opts.body, 'utf8'), text: parsed.contents?.[0]?.parts?.[0]?.text ?? '' });
+        gemTextCall += 1;
+        return {
+          status: 200,
+          ok: true,
+          async text() {
+            return JSON.stringify({
+              candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ chatmcp_action: 'final', text: `ok-${gemTextCall}` }) }] } }],
+              usageMetadata: { promptTokenCount: 38000, candidatesTokenCount: 15 },
+            });
+          },
+        };
+      },
+    });
+    await tpProvider.load();
+    await tpProvider.configure({
+      apiBaseUrl: 'https://gem-text-cal.invalid',
+      protocol: 'gemini',
+      model: 'test-gemini-text',
+      authMode: 'google-key',
+      apiKey: 'AIzaTestTextProtocolKey123456',
+      contextWindowTokens: 40000,
+    });
+    // First uncompacted call discovers text-protocol cleanly (no 413, fits within 96 KiB)
+    const fitRes = await tpProvider.respond({ input: smallFitInput, instructions: shortInstr, tools: schemaTools });
+    assert.notEqual(fitRes.payloadCompacted, true, 'fitting text-protocol payload must not be marked payloadCompacted');
+
+    // Second call is already in text-protocol (no 413 retry); tools (~23.5 KiB) + packedInput (~74 KiB) exceeds 96 KiB
+    // so geminiTextEnvelope compacts it to a wire payload that is STILL larger than sourceContextBytes.
+    const compactedRes = await tpProvider.respond({ input: packedInput, instructions: shortInstr, tools: schemaTools });
+    const wireBytes = seenWires.at(-1).bytes;
+    assert.ok(seenWires.at(-1).text.includes('CONTEXT COMPACTION:'), 'premise: text-protocol envelope was actually compacted');
+    assert.ok(wireBytes >= packedSourceBytes, `premise: wireBytes (${wireBytes}) >= sourceContextBytes (${packedSourceBytes}) so byte-comparison heuristic fails`);
+    assert.equal(compactedRes.payloadCompacted, true, 'Gemini text-protocol sets payloadCompacted=true directly from payload builder even when wireBytes >= sourceContextBytes');
+
+    // Full AgentRunner -> GatewayProvider path: already in text-protocol (no 413 on truncated turn),
+    // receives promptTokenCount=115000 on 128k window, must drop calibration so next turn skips unwanted compaction.
+    const runnerWs = path.join(tmp3, 'ws');
+    await fs.mkdir(runnerWs, { recursive: true });
+    let runnerTurn = 0;
+    let runnerToolIdx = 0;
+    const outputs = [
+      'SMALL_0_' + 'a'.repeat(500),
+      ...Array.from({ length: 4 }, (_, i) => `MID_${i}_` + 'b'.repeat(7000)),
+      'LARGE_FINAL_' + 'c'.repeat(45500),
+      'TAIL_SMALL_OK',
+    ];
+    const runnerWires = [];
+    const runnerProvider = new GatewayProvider({
+      directory: path.join(tmp3, 'runner-gw'),
+      bundleRoot: tmp3,
+      manager: { secrets: [] },
+      env: {},
+      fetchImpl: async (_url, opts) => {
+        const parsed = JSON.parse(opts.body);
+        if (parsed.systemInstruction !== undefined || parsed.tools !== undefined) {
+          return { status: 400, ok: false, async text() { return JSON.stringify({ error: { message: 'unsupported request field' } }); } };
+        }
+        runnerTurn += 1;
+        const text = parsed.contents?.[0]?.parts?.[0]?.text ?? '';
+        const compactedHere = text.includes('CONTEXT COMPACTION:');
+        runnerWires.push({ turn: runnerTurn, bytes: Buffer.byteLength(opts.body, 'utf8'), compactedHere, text });
+        const nextAction = runnerTurn <= outputs.length
+          ? { chatmcp_action: 'tool', name: 'mcp_call', arguments: { name: 'local.read_file', arguments_json: JSON.stringify({ path: `f${runnerTurn}.txt` }) } }
+          : { chatmcp_action: 'final', text: 'Done after compacted text-protocol turn.' };
+        return {
+          status: 200,
+          ok: true,
+          async text() {
+            return JSON.stringify({
+              candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(nextAction) }] } }],
+              usageMetadata: { promptTokenCount: compactedHere ? 115000 : 2500, candidatesTokenCount: 20 },
+            });
+          },
+        };
+      },
+    });
+    await runnerProvider.load();
+    await runnerProvider.configure({
+      apiBaseUrl: 'https://gem-runner-text.invalid',
+      protocol: 'gemini',
+      model: 'test-gemini-runner',
+      authMode: 'google-key',
+      apiKey: 'AIzaTestRunnerTextKey123456',
+      contextWindowTokens: 128000,
+    });
+    let runnerLocked = false;
+    const runnerManager = {
+      secrets: [],
+      state() { return { workspace: { path: runnerWs }, generation: 1, instanceId: 'gem-text-runner' }; },
+      acquireTask() { if (runnerLocked) return false; runnerLocked = true; return true; },
+      releaseTask() { runnerLocked = false; },
+      async createAgentSession() {
+        return {
+          catalog: {
+            tools: [
+              { name: 'local.read_file', originalName: 'read_file', server: 'local', inputSchema: { type: 'object', properties: { path: { type: 'string' } } } },
+              ...Array.from({ length: 24 }, (_, i) => ({
+                name: `local.helper_${i}`,
+                originalName: `helper_${i}`,
+                server: 'local',
+                description: `Tool schema padding ${i}: ` + 'x'.repeat(700),
+                inputSchema: { type: 'object', properties: { p: { type: 'string', description: 'y'.repeat(100) } } },
+              })),
+            ],
+            prompts: [],
+            resources: [],
+            resourceTemplates: [],
+            servers: {},
+          },
+          async callTool() {
+            const text = outputs[runnerToolIdx] ?? 'ok';
+            runnerToolIdx += 1;
+            return { content: [{ type: 'text', text }] };
+          },
+          async close() {},
+        };
+      },
+    };
+    const runner = new AgentRunner({ manager: runnerManager, provider: runnerProvider, taskDirectory: path.join(tmp3, 'tasks') });
+    await runner.load();
+    await runner.start({ prompt: 'Read files in text-protocol mode.', maxSteps: 12 });
+    const runnerDone = await Promise.race([runner.context.done.promise, new Promise((_, rej) => setTimeout(() => rej(new Error('gem text runner timeout')), 20000))]);
+    assert.equal(runnerDone.status, 'completed', runnerDone.error);
+    const firstCompactIdx = runnerWires.findIndex((w) => w.compactedHere);
+    assert.ok(firstCompactIdx >= 0 && firstCompactIdx < runnerWires.length - 1, 'at least one turn compacted in text-protocol and ran another turn afterwards');
+    const spuriousCompact = runnerDone.events.filter((e) => e.type === 'context_compaction_skipped' || (e.type === 'context_compaction' && /Auto compact|rút gọn bản sao/.test(e.message)));
+    assert.equal(spuriousCompact.length, 0, 'AgentRunner must drop 115,000 calibration after text-protocol compaction instead of triggering spurious compaction on the next turn');
+    await runner.shutdown();
+    console.log('PASS follow-up #1: Gemini text-protocol reads compaction flag from payload builder and drops calibration');
+  } finally {
+    await fs.rm(tmp3, { recursive: true, force: true, maxRetries: 10, retryDelay: 60 });
   }
 }

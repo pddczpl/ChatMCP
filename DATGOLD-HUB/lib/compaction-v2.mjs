@@ -228,7 +228,16 @@ export function prepareModelInput(history, { policy, task, percent = DEFAULT_COM
     if (reduced.compacted) {
       const afterCheckpointTokens = estimateTokens(reduced.history);
       if (afterCheckpointTokens > policy.maxHistoryTokens && afterTrimEstimated <= policy.maxHistoryTokens) {
-        steps.push({ kind: 'skipped', stats: { ...reduced.stats, afterTokens: afterTrimEstimated, reason: 'checkpoint_exceeds_budget' } });
+        steps.push({
+          kind: 'skipped',
+          stats: {
+            beforeTokens: afterTrimEstimated,
+            afterTokens: afterTrimEstimated,
+            omittedItems: 0,
+            reason: 'checkpoint_exceeds_budget',
+            ...(sizing.scale > 1 ? { effectiveBeforeTokens: effectiveAfterTrim, effectiveAfterTokens: effectiveAfterTrim } : {}),
+          },
+        });
       } else {
         input = reduced.history;
         steps.push({ kind: 'checkpoint', stats: reduced.stats, retention: retentionReport(input, checkpoint.facts, { omittedInstructions: checkpoint.omittedInstructions }) });

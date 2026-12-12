@@ -504,6 +504,32 @@ try{
     } finally {
       await fs.rm(gDir, { recursive: true, force: true });
     }
+
+    // Follow-up review #2: known model maxInput limit must still cap calibration validation even when user sets a higher contextWindowTokens
+    const raisedWindowPolicy = resolveEffectiveContextBudget({
+      contextWindowTokens: 500000,
+      modelMetadataTokens: 128000,
+      modelMaxInputTokens: 200000,
+      instructions: 'i',
+      tools: [],
+    });
+    assert.equal(raisedWindowPolicy.source, 'provider_configuration');
+    assert.equal(raisedWindowPolicy.capacityTokens, 500000);
+    assert.equal(raisedWindowPolicy.confirmedLimitTokens, 200000, 'confirmedLimitTokens uses modelMaxInputTokens even when user raises contextWindowTokens');
+    const aboveModelMax = resolveInputSizing(sample, {
+      policy: raisedWindowPolicy,
+      calibration: { inputTokens: 250000, ledgerLength: 3, model: 'm1', provider: 'p1' },
+      model: 'm1',
+      provider: 'p1',
+    });
+    assert.equal(aboveModelMax.calibrated, false, 'usage (250,000) above modelMaxInputTokens (200,000) must fall back even with user contextWindowTokens=500,000');
+    const withinModelMax = resolveInputSizing(sample, {
+      policy: raisedWindowPolicy,
+      calibration: { inputTokens: 190000, ledgerLength: 3, model: 'm1', provider: 'p1' },
+      model: 'm1',
+      provider: 'p1',
+    });
+    assert.equal(withinModelMax.calibrated, true, 'usage (190,000) within modelMaxInputTokens (200,000) remains calibrated');
   }
 
   // prepareModelInput: reported input_tokens = 0.9 * window triggers compaction even when estimate is ~0.15 * window (< 0.3 * window)
@@ -586,7 +612,19 @@ try{
     });
     assert.equal(guarded.overLimit, false, 'fitting history must not fail with overLimit when checkpoint would inflate it past maxHistoryTokens');
     assert.ok(estimateTokens(guarded.input) <= tightPolicy.maxHistoryTokens, `kept history (${estimateTokens(guarded.input)}) stays <= maxHistoryTokens (1000)`);
-    assert.ok(guarded.steps.some((step) => step.kind === 'skipped' && step.stats?.reason === 'checkpoint_exceeds_budget'), 'emits skipped with checkpoint_exceeds_budget');
+    const skippedCheckpoint = guarded.steps.find((step) => step.kind === 'skipped' && step.stats?.reason === 'checkpoint_exceeds_budget');
+    assert.ok(skippedCheckpoint, 'emits skipped with checkpoint_exceeds_budget');
+    // Follow-up review #3: skipped checkpoint telemetry must describe the pre-checkpoint input actually sent, not the rejected checkpoint
+    const keptTokens = estimateTokens(guarded.input);
+    const expectedEffectiveKept = Math.ceil(keptTokens * guarded.sizing.scale);
+    assert.ok(guarded.sizing.scale > 1, 'premise: calibration scales the kept history in skipped telemetry');
+    assert.equal(skippedCheckpoint.stats.beforeTokens, keptTokens, 'beforeTokens matches actually kept history');
+    assert.equal(skippedCheckpoint.stats.afterTokens, keptTokens, 'afterTokens matches actually kept history');
+    assert.equal(skippedCheckpoint.stats.omittedItems, 0, 'skipped checkpoint omitted no items');
+    assert.equal(skippedCheckpoint.stats.checkpointTokens, undefined, 'skipped checkpoint must not carry rejected checkpointTokens');
+    assert.equal(skippedCheckpoint.stats.omittedPictures, undefined, 'skipped checkpoint must not carry rejected omittedPictures');
+    assert.equal(skippedCheckpoint.stats.effectiveBeforeTokens, expectedEffectiveKept, 'effectiveBeforeTokens matches scaled kept history');
+    assert.equal(skippedCheckpoint.stats.effectiveAfterTokens, expectedEffectiveKept, 'effectiveAfterTokens matches scaled kept history');
 
     const trulyOver = [msg('Huge request'), ...pair('huge', 5000)];
     assert.ok(estimateTokens(trulyOver) > tightPolicy.maxHistoryTokens);

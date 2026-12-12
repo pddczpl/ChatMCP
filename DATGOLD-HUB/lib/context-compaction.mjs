@@ -64,11 +64,11 @@ export function resolveEffectiveContextBudget({
   const source = configuredWindow !== null ? 'provider_configuration'
     : metadataWindow !== null ? 'trusted_model_metadata' : 'conservative_fallback';
   const capacityTokens = configuredWindow ?? metadataWindow ?? FALLBACK_CAPACITY_TOKENS;
-  const confirmedLimitTokens = source === 'conservative_fallback'
-    ? null
-    : source === 'provider_configuration'
-      ? (maxInputWindow !== null ? Math.max(configuredWindow, maxInputWindow) : configuredWindow)
-      : (maxInputWindow ?? metadataWindow);
+  const confirmedLimitTokens = maxInputWindow !== null
+    ? maxInputWindow
+    : source === 'conservative_fallback'
+      ? null
+      : capacityTokens;
   const outputLimit = Number.isSafeInteger(maxOutputTokens) && maxOutputTokens > 0 ? maxOutputTokens : 16384;
   const plannedOutputTokens = plannedOutputFor(capacityTokens, outputLimit);
   const reservedOutputTokens = source === 'conservative_fallback' ? outputLimit : plannedOutputTokens;

@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { readJson, writeJson } from './runtime.mjs';
-import { geminiTextActionContract, geminiTextEnvelope, geminiUsage, normalizeGeminiTextReply, unsupportedGeminiFields } from './gemini-compat.mjs';
+import { buildGeminiTextEnvelope, geminiTextActionContract, geminiUsage, normalizeGeminiTextReply, unsupportedGeminiFields } from './gemini-compat.mjs';
 import { createProtector } from './secret-box.mjs';
 import { customPresetId, detectEnvKeys, isLoopbackUrl, isValidCustomPath, originOf, presetById, presetIdFor, supportsPromptCaching } from './provider-presets.mjs';
 import { anthropicEndpoint, anthropicHeaders, normalizeAnthropic } from './anthropic-api.mjs';
@@ -650,10 +650,10 @@ export class GatewayProvider {
     };
     let textRequestBudget = 96 * 1024;
     const bodyForDialect = dialect => {
-      if(dialect === 'native') return nativeBody;
-      if(dialect === 'no-generation-config') return {...nativeBody, generationConfig:undefined};
-      if(dialect === 'inline-instructions') return {contents:inlineInstructions(), tools:nativeBody.tools};
-      if(dialect === 'text-protocol') return geminiTextEnvelope(input, instructions, tools, {maxRequestBytes:textRequestBudget, repairHint});
+      if(dialect === 'native') return { body: nativeBody, compacted: false };
+      if(dialect === 'no-generation-config') return { body: {...nativeBody, generationConfig:undefined}, compacted: false };
+      if(dialect === 'inline-instructions') return { body: {contents:inlineInstructions(), tools:nativeBody.tools}, compacted: false };
+      if(dialect === 'text-protocol') return buildGeminiTextEnvelope(input, instructions, tools, {maxRequestBytes:textRequestBudget, repairHint});
       throw bad('gateway_dialect_invalid','Invalid gateway compatibility dialect');
     };
     // If a minimal Test API succeeds yet native agent tool fields are rejected,
@@ -681,11 +681,11 @@ export class GatewayProvider {
       streamedOk = false;
       try {
         const activeDialect = dialects[dialectIndex];
-        const requestBody = bodyForDialect(activeDialect);
+        const { body: requestBody, compacted: textCompacted } = bodyForDialect(activeDialect);
         // geminiTextEnvelope applies the byte budget AFTER appending any
         // model-only repair hint, so repair attempts cannot grow to HTTP 413.
         const wireBytes=Buffer.byteLength(JSON.stringify(requestBody),'utf8');
-        if (activeDialect === 'text-protocol' && sourceContextBytes > wireBytes) {
+        if (activeDialect === 'text-protocol' && textCompacted) {
           payloadCompacted = true;
           if (!reportedCompaction) {
             reportedCompaction = true;
