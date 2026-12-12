@@ -4,7 +4,7 @@
 // 2. Compacts conversation & tool call history in-place without breaking call_id pairing.
 
 import { CodeIntelligenceEngine } from './code-intelligence.mjs';
-import { usableContextWindow } from './context-window.mjs';
+import { CONTEXT_WINDOW_MIN, usableContextWindow } from './context-window.mjs';
 import { plannedOutputFor, safetyMarginFor } from './context-reserve.mjs';
 
 const STOP_WORDS = new Set([
@@ -58,9 +58,10 @@ export function resolveEffectiveContextBudget({
   contextWindowTokens = null, modelMetadataTokens = null, modelMaxInputTokens = null,
   instructions = '', tools = [], maxOutputTokens = 16384,
 } = {}) {
+  const validLimit = (value) => (Number.isSafeInteger(value) && value >= CONTEXT_WINDOW_MIN ? value : null);
   const configuredWindow = usableContextWindow(contextWindowTokens);
   const metadataWindow = usableContextWindow(modelMetadataTokens);
-  const maxInputWindow = usableContextWindow(modelMaxInputTokens);
+  const maxInputWindow = validLimit(modelMaxInputTokens);
   const source = configuredWindow !== null ? 'provider_configuration'
     : metadataWindow !== null ? 'trusted_model_metadata' : 'conservative_fallback';
   const capacityTokens = configuredWindow ?? metadataWindow ?? FALLBACK_CAPACITY_TOKENS;
@@ -68,7 +69,9 @@ export function resolveEffectiveContextBudget({
     ? maxInputWindow
     : source === 'conservative_fallback'
       ? null
-      : capacityTokens;
+      : source === 'trusted_model_metadata'
+        ? (validLimit(modelMetadataTokens) ?? capacityTokens)
+        : capacityTokens;
   const outputLimit = Number.isSafeInteger(maxOutputTokens) && maxOutputTokens > 0 ? maxOutputTokens : 16384;
   const plannedOutputTokens = plannedOutputFor(capacityTokens, outputLimit);
   const reservedOutputTokens = source === 'conservative_fallback' ? outputLimit : plannedOutputTokens;

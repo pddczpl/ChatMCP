@@ -1791,7 +1791,9 @@ export class AgentRunner {
             'Auto compact: đã tóm tắt lịch sử cũ; giữ nguyên các lời gọi tool mới và checkpoint công việc.'+pictureNotice(step.stats.omittedPictures)+retentionNotice(step.retention),
             {},{strategy:'rolling-checkpoint',stats:step.stats,retention:step.retention,policySource:policy.source,compactPercent:this.agentOptions.autoCompactPercent,calibration:calibrationTelemetry});
           else await this.#event(task,'context_compaction_skipped',
-            'Không có ranh giới an toàn để compact; không xóa tool receipts hoặc hình ảnh mới nhất.',
+            step.stats?.reason === 'checkpoint_exceeds_budget'
+              ? 'Bỏ qua checkpoint vì bản tóm tắt vượt ngân sách ngữ cảnh; giữ lại lịch sử hiện tại còn vừa ngân sách.'
+              : 'Không có ranh giới an toàn để compact; không xóa tool receipts hoặc hình ảnh mới nhất.',
             {},{stats:step.stats,policySource:policy.source,calibration:calibrationTelemetry});
         }
         // A known capacity is a hard envelope: do not erase the newest

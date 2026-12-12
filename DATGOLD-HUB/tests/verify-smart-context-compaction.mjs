@@ -530,6 +530,60 @@ try{
       provider: 'p1',
     });
     assert.equal(withinModelMax.calibrated, true, 'usage (190,000) within modelMaxInputTokens (200,000) remains calibrated');
+
+    // Follow-up review: model real input limit > 2,000,000 planning ceiling (e.g. pokee-isaac 10M on nano-gpt)
+    const pDir = await fs.mkdtemp(path.join(os.tmpdir(), 'chatmcp-pokee-limit-'));
+    try {
+      const pokeeGp = new GatewayProvider({ directory: pDir, bundleRoot: path.resolve(import.meta.dirname, '..'), manager: { secrets: [] }, env: {}, platform: 'linux', sleep: async () => {} });
+      await pokeeGp.load();
+      await pokeeGp.configure({ apiBaseUrl: 'https://nano-gpt.com/api/v1', protocol: 'openai-chat', model: 'pokee-isaac', apiKey: 'sk-pokee-fixture-0123456789abcdef' });
+      const pokeeSnap = pokeeGp.snapshot();
+      assert.equal(pokeeSnap.metadataContextTokens, 2_000_000, 'planning ceiling remains capped at 2,000,000');
+      assert.equal(pokeeGp.modelInputLimit(), 10_000_000, 'pokee-isaac real maxInput is 10,000,000');
+      const pokeePolicy = resolveEffectiveContextBudget({
+        contextWindowTokens: null,
+        modelMetadataTokens: pokeeSnap.metadataContextTokens,
+        modelMaxInputTokens: pokeeGp.modelInputLimit(),
+        instructions: 'i',
+        tools: [],
+      });
+      assert.equal(pokeePolicy.capacityTokens, 2_000_000);
+      assert.equal(pokeePolicy.confirmedLimitTokens, 10_000_000, 'confirmedLimitTokens uses real model input limit (10M) independent of 2M planning cap');
+      const over2m = resolveInputSizing(sample, {
+        policy: pokeePolicy,
+        calibration: { inputTokens: 2_050_000, ledgerLength: 3, model: 'pokee-isaac', provider: pokeeSnap.provider },
+        model: 'pokee-isaac',
+        provider: pokeeSnap.provider,
+      });
+      assert.equal(over2m.calibrated, true, '2.05M token measurement on pokee-isaac must remain calibrated');
+      const pokeeTask = { prompt: 'Inspect repo', prompts: [{ text: 'Inspect repo' }], progress: { version: 1 }, unverifiedOperations: [], model: 'pokee-isaac', provider: pokeeSnap.provider };
+      const pokeeHistory = [msg('Inspect repo'), ...Array.from({ length: 8 }, (_, i) => pair(`pk${i}`, 1800)).flat()];
+      const pokeePrepared = prepareModelInput(structuredClone(pokeeHistory), {
+        policy: pokeePolicy,
+        task: pokeeTask,
+        calibration: { inputTokens: 2_050_000, ledgerLength: pokeeHistory.length - 2, model: 'pokee-isaac', provider: pokeeSnap.provider },
+      });
+      assert.ok(pokeePrepared.steps.length > 0, '2.05M calibrated measurement triggers compaction on pokee-isaac');
+      const overReal10m = resolveInputSizing(sample, {
+        policy: pokeePolicy,
+        calibration: { inputTokens: 10_000_001, ledgerLength: 3, model: 'pokee-isaac', provider: pokeeSnap.provider },
+        model: 'pokee-isaac',
+        provider: pokeeSnap.provider,
+      });
+      assert.equal(overReal10m.calibrated, false, 'values above 10M real input limit fall back');
+      for (const badMax of [0, 1000, -1, Number.NaN]) {
+        const badPolicy = resolveEffectiveContextBudget({
+          contextWindowTokens: 500000,
+          modelMetadataTokens: 128000,
+          modelMaxInputTokens: badMax,
+          instructions: 'i',
+          tools: [],
+        });
+        assert.equal(badPolicy.confirmedLimitTokens, 500000, `invalid modelMaxInputTokens (${badMax}) is ignored`);
+      }
+    } finally {
+      await fs.rm(pDir, { recursive: true, force: true });
+    }
   }
 
   // prepareModelInput: reported input_tokens = 0.9 * window triggers compaction even when estimate is ~0.15 * window (< 0.3 * window)
@@ -902,5 +956,87 @@ try{
     }
   } finally {
     await fs.rm(base, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Follow-up review: Activity event when checkpoint is skipped due to checkpoint_exceeds_budget must not claim "no safe boundary"
+// ---------------------------------------------------------------------------------------------------------------------------------
+{
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'chatmcp-skip-msg-'));
+  try {
+    const ws = path.join(root, 'ws');
+    await fs.mkdir(ws, { recursive: true });
+    let locked = false;
+    let step = 0;
+    const manager = {
+      backend: 'local',
+      workspace: ws,
+      generation: 1,
+      instanceId: 'skip-msg',
+      secrets: [],
+      state() { return { workspace: { path: ws }, generation: 1, instanceId: 'skip-msg' }; },
+      acquireTask() { if (locked) return false; locked = true; return true; },
+      releaseTask() { locked = false; },
+      async createAgentSession() {
+        return {
+          catalog: { tools: [{ name: 'local.read_file', originalName: 'read_file', server: 'local', inputSchema: { type: 'object', properties: { path: { type: 'string' } } } }], prompts: [], resources: [], resourceTemplates: [], servers: {} },
+          async close() {},
+          async callTool(_name, args) {
+            return { isError: false, content: [{ type: 'text', text: `READ ${args?.path}: ok` }], structuredContent: { notVerified: true } };
+          },
+        };
+      },
+    };
+    const provider = {
+      ready: () => true,
+      snapshot: () => ({ provider: 'fixture', model: 'fixture-skip-msg' }),
+      state: () => ({ contextWindowTokens: 5600 }),
+      async respond() {
+        step += 1;
+        if (step <= 4) {
+          const commentary = step === 4 ? [] : [{ type: 'message', role: 'assistant', phase: 'commentary', content: [{ type: 'output_text', text: `Inspecting chunk ${step}: ` + 'analysis '.repeat(60) }] }];
+          return {
+            status: 'completed',
+            usage: { input_tokens: step === 3 ? 4800 : 1200, output_tokens: 20 },
+            output: [
+              ...commentary,
+              { type: 'function_call', call_id: `sk-${step}`, name: 'read_file', status: 'completed', arguments: JSON.stringify({ path: `f${step}.txt` }) },
+            ],
+          };
+        }
+        return {
+          status: 'completed',
+          usage: { input_tokens: 1200, output_tokens: 15 },
+          output: [{ type: 'message', role: 'assistant', phase: 'final', content: [{ type: 'output_text', text: 'Done.' }] }],
+        };
+      },
+    };
+    const taskDir = path.join(root, 'tasks');
+    const runner = new AgentRunner({ manager, provider, taskDirectory: taskDir });
+    await runner.load();
+    let timer;
+    try {
+      const started = await runner.start({ prompt: 'Inspect files carefully: ' + 'requirement '.repeat(110), maxSteps: 10 });
+      const done = await Promise.race([
+        runner.context.done.promise,
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('skip message test timed out')), 15000); }),
+      ]);
+      assert.equal(done.status, 'completed', done.error);
+      const transcript = (await fs.readFile(path.join(taskDir, started.id, 'transcript.jsonl'), 'utf8'))
+        .split('\n').filter(Boolean).map((line) => JSON.parse(line));
+      const budgetSkipLog = transcript.find((e) => e.type === 'context_compaction_skipped' && e.detail?.stats?.reason === 'checkpoint_exceeds_budget');
+      assert.ok(budgetSkipLog, 'test premise: checkpoint_exceeds_budget occurred in AgentRunner');
+      const activitySkip = done.events.find((e) => e.type === 'context_compaction_skipped' && !/không có ranh giới an toàn/i.test(e.message));
+      assert.ok(activitySkip, `expected checkpoint-over-budget activity message instead of: ${JSON.stringify(done.events.filter((e) => e.type === 'context_compaction_skipped'))}`);
+      assert.match(activitySkip.message, /checkpoint/i);
+      assert.match(activitySkip.message, /ngân sách/i);
+      console.log('PASS follow-up: unclamped real model limit (>2M pokee-isaac) and accurate checkpoint_exceeds_budget Activity notice');
+    } finally {
+      clearTimeout(timer);
+      await runner.shutdown();
+    }
+  } finally {
+    await fs.rm(root, { recursive: true, force: true });
   }
 }
