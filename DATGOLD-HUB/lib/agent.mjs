@@ -532,9 +532,12 @@ async function atomicWrite(file, data) {
 function modelFactsOf(provider) {
   let snapshot = null;
   try { snapshot = provider.snapshot?.() ?? null; } catch { /* a provider that cannot say counts as unknown */ }
+  let modelMaxInputTokens = snapshot?.modelMaxInputTokens ?? null;
+  try { if (modelMaxInputTokens === null) modelMaxInputTokens = provider.modelInputLimit?.() ?? null; } catch {}
   const cap = snapshot?.maxOutputTokens;
   return {
     metadataContextTokens: snapshot?.metadataContextTokens ?? null,
+    modelMaxInputTokens,
     // The model's own cap lowers what the agent asks for and never raises it; one too small to write an answer in is a gap in the catalog, not a limit.
     outputLimit: Number.isSafeInteger(cap) && cap >= 1024 ? Math.min(cap, MAX_OUTPUT_TOKENS) : MAX_OUTPUT_TOKENS,
     pricing: snapshot?.pricing ?? null,
@@ -546,7 +549,7 @@ function plannedBudget(provider, instructions, tools) {
   let configured = null;
   try { configured = provider.state?.()?.contextWindowTokens ?? null; } catch { /* unknown */ }
   const facts = modelFactsOf(provider);
-  return resolveEffectiveContextBudget({ contextWindowTokens: configured, modelMetadataTokens: facts.metadataContextTokens, instructions, tools, maxOutputTokens: facts.outputLimit });
+  return resolveEffectiveContextBudget({ contextWindowTokens: configured, modelMetadataTokens: facts.metadataContextTokens, modelMaxInputTokens: facts.modelMaxInputTokens, instructions, tools, maxOutputTokens: facts.outputLimit });
 }
 
 /** One proof for a model's call that reached the guard more than once: the tree before the first, the tree after the last, overlapped if any was. Null for none. */
@@ -1261,7 +1264,7 @@ export class AgentRunner {
       task.pendingCall = null;
     }
     const budget = new RequestMeter({used:task.usage});
-    const context = { task, requestBudget: budget, controller: new AbortController(), deadline: maxMinutes === null ? Infinity : Date.now() + maxMinutes * 60000, done: deferred(), session: null, closePromise: null, seenCalls: new Set(), callTrees: new Map(), history: new HistoryLedger(), inFlight: null, lastInputCalibration: null, resumeEvidence:priorContext };
+    const context = { task, requestBudget: budget, controller: new AbortController(), deadline: maxMinutes === null ? Infinity : Date.now() + maxMinutes * 60000, done: deferred(), session: null, closePromise: null, seenCalls: new Set(), callTrees: new Map(), history: new HistoryLedger(), inFlight: null, compactedView: null, lastInputCalibration: null, resumeEvidence:priorContext };
     this.tasks.set(id, task); this.activeTaskId = id; this.context = context;
     // Held on the gate before anything of the run can call a tool (the policy is the gate's: it outlives this run until the plan is approved).
     if (planOnly(task)) this.#holdPlan(task);
@@ -1740,6 +1743,11 @@ export class AgentRunner {
         // Anthropic thinking blocks stay on the round that waits for a tool result only (lib/thinking-blocks.mjs): the signatures of older rounds are never sent again, and counting them
         // would make the conversation look longer than it is and the passes below shorten it sooner (which changes the conversation before the blocks that do go back).
         let modelInput = withoutStaleThinking(context.history.snapshotForModel());
+        const ledgerLength = modelInput.length;
+        if (context.compactedView && context.compactedView.ledgerLength <= ledgerLength) {
+          const fullHistory = context.history.snapshotForModel();
+          modelInput = withoutStaleThinking([...context.compactedView.items, ...fullHistory.slice(context.compactedView.ledgerLength)]);
+        }
         context.history.beginBatch();
         // Freeze the effective policy for this task. Provider settings changed
         // afterwards must not silently change its model context budget.
@@ -1749,6 +1757,7 @@ export class AgentRunner {
           const facts = modelFactsOf(this.provider);
           context.contextPolicy = resolveEffectiveContextBudget({
             contextWindowTokens:configuredWindow, modelMetadataTokens:facts.metadataContextTokens,
+            modelMaxInputTokens:facts.modelMaxInputTokens,
             instructions:context.instructions, tools:context.tools,
             maxOutputTokens:facts.outputLimit,
           });
@@ -1763,7 +1772,6 @@ export class AgentRunner {
         if (policy.maxHistoryTokens < 1000 && policy.source !== 'conservative_fallback')
           throw fault('context_limit','Context window quá nhỏ so với instructions và tool schemas; hãy tăng context hoặc giảm số schema.');
         // Both stages start at the owner's percent of the history budget (Settings; 80 when none is chosen), and what the checkpoint keeps is checked (lib/compaction-v2.mjs).
-        const preCompactLength = modelInput.length;
         const prepared = prepareModelInput(modelInput, { policy, task, percent: this.agentOptions.autoCompactPercent, calibration: context.lastInputCalibration });
         modelInput = prepared.input;
         const compactedThisTurn = prepared.steps.some((step) => step.kind === 'trim' || step.kind === 'checkpoint');
@@ -1824,11 +1832,20 @@ export class AgentRunner {
         task.modelCost = updateCostLedger(task.modelCost, response.usage,
           task.effectiveProfile?.ratesUsdPerMillion??null,{catalog:context.pricing??null});
         context.requestBudget.recordUsage(response.usage?.input_tokens ?? 0, response.usage?.output_tokens ?? 0);
+        const { sentInput: rawSentInput, payloadCompacted: rawPayloadCompacted, ...persistedResponse } = response;
+        const sentInput = Array.isArray(rawSentInput) ? rawSentInput : null;
+        const adapterCompacted = rawPayloadCompacted === true;
+        if (sentInput !== null) {
+          context.compactedView = { items: sentInput, ledgerLength };
+        } else if (compactedThisTurn) {
+          context.compactedView = { items: modelInput, ledgerLength };
+        }
         const reportedInput = reportedTokenCount(response.usage?.input_tokens);
-        context.lastInputCalibration = !compactedThisTurn && reportedInput !== null && reportedInput > 0
-          ? { inputTokens: reportedInput, ledgerLength: preCompactLength, model: task.model ?? null, provider: task.provider ?? null }
-          : null;
-        await this.#persist(task, { at: now(), type: 'model_response', step: task.steps, response });
+        const calibrationItems = sentInput ?? modelInput;
+        context.lastInputCalibration = (sentInput === null && adapterCompacted) || reportedInput === null || reportedInput <= 0
+          ? null
+          : { inputTokens: reportedInput, ledgerLength: calibrationItems.length, model: task.model ?? null, provider: task.provider ?? null };
+        await this.#persist(task, { at: now(), type: 'model_response', step: task.steps, response: persistedResponse });
         if (response.status !== 'completed') {
           const reason = response.incomplete_details?.reason ?? response.error?.message ?? response.status ?? 'unknown';
           // The output limit counts the thoughts: a model that spent all of it on them has written nothing. Say so, since the remedy is another one (less thinking, or a larger output limit).

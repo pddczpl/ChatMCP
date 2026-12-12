@@ -55,14 +55,20 @@ export const FALLBACK_CAPACITY_TOKENS = 32768;
 // The most characters of the entry that replaces the old messages (checkpoint of the task + excerpts of the last messages): about 6,300 tokens.
 const ENTRY_CHARS = 24000;
 export function resolveEffectiveContextBudget({
-  contextWindowTokens = null, modelMetadataTokens = null,
+  contextWindowTokens = null, modelMetadataTokens = null, modelMaxInputTokens = null,
   instructions = '', tools = [], maxOutputTokens = 16384,
 } = {}) {
   const configuredWindow = usableContextWindow(contextWindowTokens);
   const metadataWindow = usableContextWindow(modelMetadataTokens);
+  const maxInputWindow = usableContextWindow(modelMaxInputTokens);
   const source = configuredWindow !== null ? 'provider_configuration'
     : metadataWindow !== null ? 'trusted_model_metadata' : 'conservative_fallback';
   const capacityTokens = configuredWindow ?? metadataWindow ?? FALLBACK_CAPACITY_TOKENS;
+  const confirmedLimitTokens = source === 'conservative_fallback'
+    ? null
+    : source === 'provider_configuration'
+      ? (maxInputWindow !== null ? Math.max(configuredWindow, maxInputWindow) : configuredWindow)
+      : (maxInputWindow ?? metadataWindow);
   const outputLimit = Number.isSafeInteger(maxOutputTokens) && maxOutputTokens > 0 ? maxOutputTokens : 16384;
   const plannedOutputTokens = plannedOutputFor(capacityTokens, outputLimit);
   const reservedOutputTokens = source === 'conservative_fallback' ? outputLimit : plannedOutputTokens;
@@ -70,7 +76,7 @@ export function resolveEffectiveContextBudget({
   const fixedOverheadTokens = estimateTokens({ instructions, tools }) + 256;
   const maxHistoryTokens = Math.max(0, capacityTokens - plannedOutputTokens - safetyMarginTokens - fixedOverheadTokens);
   return Object.freeze({
-    source, capacityTokens, maxHistoryTokens,
+    source, capacityTokens, confirmedLimitTokens, maxHistoryTokens,
     compactAtTokens: Math.floor(maxHistoryTokens * 0.80), // the default of the owner's setting (lib/compaction-v2.mjs DEFAULT_COMPACT_PERCENT)
     tailTokens: Math.max(1000, Math.floor(maxHistoryTokens * 0.68)),
     reservedOutputTokens, plannedOutputTokens, safetyMarginTokens, fixedOverheadTokens,

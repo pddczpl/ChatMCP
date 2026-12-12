@@ -450,13 +450,60 @@ try{
     ['stale ledgerLength', { inputTokens: 20000, ledgerLength: sample.length + 1 }],
     ['mismatched model', { inputTokens: 20000, ledgerLength: 3, model: 'other', provider: 'p1' }],
     ['mismatched provider', { inputTokens: 20000, ledgerLength: 3, model: 'm1', provider: 'other' }],
-    ['over capacity', { inputTokens: policy.capacityTokens + 1, ledgerLength: 3, model: 'm1', provider: 'p1' }],
+    ['over confirmed limit', { inputTokens: policy.capacityTokens + 1, ledgerLength: 3, model: 'm1', provider: 'p1' }],
   ]) {
     const res = resolveInputSizing(sample, { policy, calibration, model: 'm1', provider: 'p1' });
     assert.equal(res.calibrated, false, `${label}: falls back to uncalibrated`);
     assert.equal(res.projectedTokens, null);
     assert.equal(res.effectiveTokens, res.estimatedTokens);
     assert.equal(res.scale, 1);
+  }
+
+  // P2: planning ceiling vs confirmed model limit
+  {
+    const unknownPolicy = resolveEffectiveContextBudget({ instructions: 'i', tools: [] });
+    assert.equal(unknownPolicy.source, 'conservative_fallback');
+    assert.equal(unknownPolicy.capacityTokens, 32768);
+    const unknownRes = resolveInputSizing(sample, {
+      policy: unknownPolicy,
+      calibration: { inputTokens: 36000, ledgerLength: 3 },
+    });
+    assert.equal(unknownRes.calibrated, true, '36,000 tokens must be accepted when context window is unknown (32,768 fallback is only a planning estimate)');
+    assert.ok(unknownRes.projectedTokens > 30000);
+
+    const gDir = await fs.mkdtemp(path.join(os.tmpdir(), 'chatmcp-gpt54-limit-'));
+    try {
+      const gp = new GatewayProvider({ directory: gDir, bundleRoot: path.resolve(import.meta.dirname, '..'), manager: { secrets: [] }, env: {}, platform: 'linux', sleep: async () => {} });
+      await gp.load();
+      await gp.configure({ preset: 'openai', apiBaseUrl: 'https://api.openai.com/v1', model: 'gpt-5.4', apiKey: 'sk-gpt54-fixture-0123456789abcdef' });
+      const snap = gp.snapshot();
+      assert.equal(snap.metadataContextTokens, 272000, 'gpt-5.4 plans up to the 272,000 price-rise threshold');
+      const gpt54Policy = resolveEffectiveContextBudget({
+        contextWindowTokens: null,
+        modelMetadataTokens: snap.metadataContextTokens,
+        modelMaxInputTokens: gp.modelInputLimit(),
+        instructions: 'i',
+        tools: [],
+      });
+      assert.equal(gpt54Policy.capacityTokens, 272000);
+      assert.equal(gpt54Policy.confirmedLimitTokens, 922000);
+      const abovePriceCap = resolveInputSizing(sample, {
+        policy: gpt54Policy,
+        calibration: { inputTokens: 278000, ledgerLength: 3, model: 'gpt-5.4', provider: snap.provider },
+        model: 'gpt-5.4',
+        provider: snap.provider,
+      });
+      assert.equal(abovePriceCap.calibrated, true, '278,000 tokens on gpt-5.4 must be accepted when 272,000 is only a price cap and real limit is 922,000');
+      const aboveRealLimit = resolveInputSizing(sample, {
+        policy: gpt54Policy,
+        calibration: { inputTokens: 922001, ledgerLength: 3, model: 'gpt-5.4', provider: snap.provider },
+        model: 'gpt-5.4',
+        provider: snap.provider,
+      });
+      assert.equal(aboveRealLimit.calibrated, false, 'values above gpt-5.4 confirmed real limit (922,000) still fall back');
+    } finally {
+      await fs.rm(gDir, { recursive: true, force: true });
+    }
   }
 
   // prepareModelInput: reported input_tokens = 0.9 * window triggers compaction even when estimate is ~0.15 * window (< 0.3 * window)
@@ -497,6 +544,73 @@ try{
   const overActual = prepareModelInput(hugeHistory, { policy, task });
   assert.equal(overActual.overLimit, true, 'hard check flags overLimit when actual estimate exceeds maxHistoryTokens with no safe boundary');
   assert.ok(overActual.steps.some((step) => step.kind === 'skipped'));
+  // P2: checkpoint that exceeds maxHistoryTokens must NOT replace a history that already fits maxHistoryTokens
+  {
+    const tightPolicy = {
+      source: 'provider_configuration',
+      capacityTokens: 4096,
+      confirmedLimitTokens: 4096,
+      maxHistoryTokens: 1000,
+      tailTokens: 1000,
+      fixedOverheadTokens: 256,
+    };
+    const tightTask = {
+      prompt: 'Fix auth token verification: ' + 'req '.repeat(120),
+      prompts: Array.from({ length: 12 }, (_, i) => ({
+        text: `Step ${i}: ` + 'requirement '.repeat(80),
+        attachments: i < 6 ? [{ name: `attachment-long-specification-document-${i}.pdf`, mimeType: 'application/pdf' }] : [],
+      })),
+      progress: {
+        version: 1,
+        changedCandidates: Array.from({ length: 12 }, (_, i) => `src/services/authentication/module_${i}_handler.mjs`),
+        verifiedFiles: [],
+        observations: Array.from({ length: 8 }, (_, i) => ({ step: i + 1, tool: 'read_file', path: `src/f${i}.mjs`, summary: 'checked ' + 'note '.repeat(20) })),
+      },
+      goalPlan: {
+        objectives: Array.from({ length: 8 }, (_, i) => ({ id: `obj-${i}`, status: 'working', text: `Verify edge case ${i}: ` + 'details '.repeat(15) })),
+      },
+      unverifiedOperations: [{ tool: 'edit_file', path: 'src/auth.mjs', note: 'pending verification ' + 'x'.repeat(200) }],
+      model: 'm1',
+      provider: 'p1',
+    };
+    const fittingHistory = [
+      msg('Inspect auth ' + 'context '.repeat(45)),
+      ...Array.from({ length: 5 }, (_, i) => pair(`t${i}`, 250)).flat(),
+    ];
+    const fittingTokens = estimateTokens(fittingHistory);
+    assert.ok(fittingTokens >= 550 && fittingTokens <= 750, `premise: fitting history (~621 tokens, got ${fittingTokens}) <= 1000`);
+    const guarded = prepareModelInput(structuredClone(fittingHistory), {
+      policy: tightPolicy,
+      task: tightTask,
+      calibration: { inputTokens: 1400, ledgerLength: 1, model: 'm1', provider: 'p1' },
+    });
+    assert.equal(guarded.overLimit, false, 'fitting history must not fail with overLimit when checkpoint would inflate it past maxHistoryTokens');
+    assert.ok(estimateTokens(guarded.input) <= tightPolicy.maxHistoryTokens, `kept history (${estimateTokens(guarded.input)}) stays <= maxHistoryTokens (1000)`);
+    assert.ok(guarded.steps.some((step) => step.kind === 'skipped' && step.stats?.reason === 'checkpoint_exceeds_budget'), 'emits skipped with checkpoint_exceeds_budget');
+
+    const trulyOver = [msg('Huge request'), ...pair('huge', 5000)];
+    assert.ok(estimateTokens(trulyOver) > tightPolicy.maxHistoryTokens);
+    const rejected = prepareModelInput(trulyOver, { policy: tightPolicy, task: tightTask });
+    assert.equal(rejected.overLimit, true, 'genuinely over-budget history still returns overLimit=true');
+  }
+
+  // P3: rolling checkpoint with tokenScale = 3 and maxTokens = 7000 must NOT scale the newly built checkpoint entry
+  {
+    const { compactRollingContext } = await import('../lib/context-compaction.mjs');
+    const checkpointText = 'CHECKPOINT: ' + 'summary '.repeat(850); // ~1,800 est tokens
+    const tailText = 'z'.repeat(1150); // ~320 est tokens per pair -> 3 pairs = ~960 est tokens (~2,880 scaled)
+    const rollingHistory = [
+      msg('Task prompt'),
+      ...Array.from({ length: 12 }, (_, i) => [
+        { type: 'function_call', call_id: `r${i}`, name: 'read_file', arguments: JSON.stringify({ path: `f${i}.mjs` }) },
+        { type: 'function_call_output', call_id: `r${i}`, output: tailText },
+      ]).flat(),
+    ];
+    const res = compactRollingContext(rollingHistory, { maxTokens: 7000, tailTokens: 5000, taskCheckpoint: checkpointText, tokenScale: 3 });
+    assert.equal(res.compacted, true, 'must compact when entry (~1,800) leaves budget 4,200 > suffix (~2,880); fails if entry is scaled 3x');
+    assert.equal(res.stats.effectiveAfterTokens, estimateTokens(res.history[0]) + Math.ceil(estimateTokens(res.history.slice(1)) * 3));
+  }
+
   console.log('PASS resolveInputSizing & prepareModelInput: calibrated trigger, max(projected, estimate), fallback, and hard envelope');
 }
 
@@ -574,8 +688,8 @@ try{
     };
 
     // Case 1: Turns 1..9 report modest usage (3,000), Turn 10 reports 0.9 * window (36,000) while estimate < 0.3 * window.
-    // Compaction must run BEFORE request 11, emit calibration { estimatedTokens, projectedTokens }, and then clear calibration
-    // after the compacted Turn 11 so Turn 12 does NOT compact again.
+    // Compaction must run BEFORE request 11, emit calibration { estimatedTokens, projectedTokens }, and maintain the
+    // compacted view across Turn 12 (which reports 8,000 for the compacted payload) without re-ballooning or re-checkpointing.
     const calibratedRun = await runCalibrated([
       { input_tokens: 3000, output_tokens: 20 },
       { input_tokens: 3000, output_tokens: 20 },
@@ -587,13 +701,15 @@ try{
       { input_tokens: 3000, output_tokens: 20 },
       { input_tokens: 3000, output_tokens: 20 },
       { input_tokens: Math.floor(40000 * 0.9), output_tokens: 20 },
-      { input_tokens: Math.floor(40000 * 0.9), output_tokens: 20 },
+      { input_tokens: 8000, output_tokens: 20 },
     ]);
     assert.ok(calibratedRun.calls[9].estimatedTokens < calibratedRun.window * 0.3, 'premise: estimate stays below 0.3 * window');
     assert.equal(calibratedRun.calls[9].compactedHere, false, 'turns 1..10 do not compact on modest usage');
     assert.equal(calibratedRun.calls[10].compactedHere, true, 'turn 11 compacts before the model request after 0.9 * window usage');
-    assert.equal(calibratedRun.calls[11].compactedHere, false, 'calibration is cleared after a compacted turn so turn 12 does not falsely re-compact');
+    assert.equal(calibratedRun.calls[11].compactedHere, true, 'turn 12 maintains the compacted view instead of re-expanding full history');
+    assert.equal(calibratedRun.calls[11].items, calibratedRun.calls[10].items + 2, 'turn 12 adds only the new call/result pair onto compactedView');
     const compactEvents = calibratedRun.events.filter((e) => e.type === 'context_compaction');
+    assert.equal(compactEvents.filter((e) => e.detail?.strategy === 'rolling-checkpoint').length, 1, 'turn 12 does not re-checkpoint when compacted turn reported 8,000');
     assert.ok(compactEvents.length >= 1, 'context_compaction event emitted');
     const calDetail = compactEvents[0].detail?.calibration;
     assert.ok(calDetail && calDetail.calibrated === true, 'context_compaction carries calibration telemetry');
@@ -609,8 +725,144 @@ try{
     ]);
     assert.equal(fallbackRun.events.filter((e) => e.type === 'context_compaction').length, 0, '0/null usage never triggers false compaction');
     assert.ok(fallbackRun.calls.every((c) => !c.compactedHere));
-    console.log('PASS AgentRunner ac-5: calibrated compaction on 0.9*window usage, event telemetry, stale clear after compaction, and 0/null fallback');
+    console.log('PASS AgentRunner ac-5: calibrated compaction on 0.9*window usage, event telemetry, compacted view preservation, and 0/null fallback');
   } finally {
     await fs.rm(root, { recursive: true, force: true });
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// P1: Post-compaction turns through AgentRunner -> GatewayProvider -> mocked OpenAI Responses must NOT re-balloon back to full history.
+// Without compactedView retention, the turn after compaction rebuilds all uncompacted history and exceeds the 40,000-token hard cap.
+// ---------------------------------------------------------------------------------------------------------------------------------
+{
+  const base = await fs.mkdtemp(path.join(os.tmpdir(), 'chatmcp-p1-reballoon-'));
+  try {
+    const workspace = path.join(base, 'workspace');
+    await fs.mkdir(path.join(workspace, 'src'), { recursive: true });
+    await fs.writeFile(path.join(workspace, 'src', 'core.mjs'), 'export const ok = true;\n');
+    const window = 40000;
+    const toolResults = new Map();
+    for (let i = 1; i <= 9; i += 1) toolResults.set(`src/f${i}.mjs`, `FILE_${i}: ` + 'a'.repeat(3900));
+    toolResults.set('src/f10.mjs', `FILE_10: ` + 'b'.repeat(25000));
+    toolResults.set('src/f11.mjs', `FILE_11: ` + 'c'.repeat(21000));
+    toolResults.set('src/f12.mjs', `FILE_12: ` + 'd'.repeat(2500));
+    toolResults.set('src/f13.mjs', `FILE_13: ` + 'e'.repeat(2500));
+
+    const requests = [];
+    let runnerRef = null;
+    let taskIdRef = null;
+    let queuedFollowUp = false;
+
+    const sse = (payload) => ({
+      ok: true,
+      status: 200,
+      headers: { get: (name) => (String(name).toLowerCase() === 'content-type' ? 'text/event-stream' : null) },
+      body: new Response('data: ' + JSON.stringify({ type: 'response.completed', response: payload }) + '\n\n').body,
+    });
+    const jsonErr = (status, data) => ({
+      ok: false,
+      status,
+      headers: { get: (name) => (String(name).toLowerCase() === 'content-type' ? 'application/json' : null) },
+      text: async () => JSON.stringify(data),
+    });
+
+    const provider = new GatewayProvider({
+      directory: path.join(base, 'gateway'),
+      bundleRoot: path.resolve(import.meta.dirname, '..'),
+      manager: { secrets: [] },
+      env: {},
+      platform: 'linux',
+      sleep: async () => {},
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(init.body);
+        const estBody = estimateTokens(body.input);
+        const overhead = estimateTokens({ instructions: body.instructions, tools: body.tools }) + 256;
+        const measured = overhead + Math.ceil(estBody * 2);
+        const stepNo = requests.length + 1;
+        const checkpointed = String(body.input?.[0]?.content?.[0]?.text ?? '').startsWith('STRUCTURED CONTEXT CHECKPOINT');
+        const hasFollowUp = JSON.stringify(body.input).includes('FOLLOWUP_P1_MARKER');
+        requests.push({ step: stepNo, items: body.input.length, estBody, measured, checkpointed, hasFollowUp });
+        if (measured > window) {
+          return jsonErr(400, { error: { message: `Context limit exceeded (${measured} > ${window})`, code: 'context_length_exceeded' } });
+        }
+        const usage = { input_tokens: measured, output_tokens: 20 };
+        if (stepNo <= 13) {
+          return sse({
+            status: 'completed',
+            usage,
+            output: [{ type: 'function_call', call_id: `p1-call-${stepNo}`, name: 'read_file', status: 'completed', arguments: JSON.stringify({ path: `src/f${stepNo}.mjs` }) }],
+          });
+        }
+        return sse({
+          status: 'completed',
+          usage,
+          output: [{ type: 'message', role: 'assistant', phase: 'final', content: [{ type: 'output_text', text: 'Completed without re-ballooning.' }] }],
+        });
+      },
+    });
+    await provider.load();
+    await provider.configure({
+      preset: 'custom-responses',
+      apiBaseUrl: 'https://responses.example/v1',
+      model: 'gpt-test-p1',
+      apiKey: 'sk-p1-reballoon-key-0123456789',
+      contextWindowTokens: window,
+    });
+
+    let locked = false;
+    const manager = {
+      backend: 'local',
+      workspace,
+      generation: 1,
+      instanceId: 'p1-reballoon',
+      secrets: [],
+      state() { return { workspace: { path: workspace }, generation: 1, instanceId: 'p1-reballoon' }; },
+      acquireTask() { if (locked) return false; locked = true; return true; },
+      releaseTask() { locked = false; },
+      async createAgentSession() {
+        return {
+          catalog: { tools: [{ name: 'local.read_file', originalName: 'read_file', server: 'local', inputSchema: { type: 'object', properties: { path: { type: 'string' } } } }], prompts: [], resources: [], resourceTemplates: [], servers: {} },
+          async close() {},
+          async callTool(_name, args) {
+            const p = String(args?.path ?? '');
+            if (p === 'src/f11.mjs' && !queuedFollowUp && runnerRef && taskIdRef) {
+              queuedFollowUp = true;
+              await runnerRef.enqueueMessage({ id: taskIdRef, prompt: 'FOLLOWUP_P1_MARKER: also verify final state.' });
+            }
+            return { isError: false, content: [{ type: 'text', text: toolResults.get(p) ?? 'ok' }], structuredContent: { notVerified: true } };
+          },
+        };
+      },
+    };
+    manager.studio = new StudioWorkspace({ manager, directory: path.join(base, 'state') });
+
+    const taskDirectory = path.join(base, 'tasks');
+    const runner = new AgentRunner({ manager, provider, taskDirectory });
+    runnerRef = runner;
+    await runner.load();
+    let timer;
+    try {
+      const started = await runner.start({ prompt: 'Inspect files src/f1.mjs through src/f13.mjs step by step.', maxSteps: 20 });
+      taskIdRef = started.id;
+      const finish = await Promise.race([
+        runner.context.done.promise,
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('P1 re-balloon test timed out')), 25000); }),
+      ]);
+      assert.equal(finish.status, 'completed', `task must complete without hitting 40,000 limit: ${finish.error}`);
+      assert.ok(requests.some((r) => r.checkpointed), 'compaction ran during the conversation');
+      const firstCompactIdx = requests.findIndex((r) => r.checkpointed);
+      assert.ok(firstCompactIdx >= 0 && requests.length > firstCompactIdx + 2, 'at least two turns ran after first compaction');
+      assert.ok(requests.every((r) => r.measured <= window), `no turn may exceed ${window}: ${JSON.stringify(requests)}`);
+      assert.ok(requests.at(-1).hasFollowUp, 'queued user instruction after compaction must reach the model');
+      const transcript = await fs.readFile(path.join(taskDirectory, started.id, 'transcript.jsonl'), 'utf8');
+      assert.ok(transcript.includes('FILE_1:') && transcript.includes('FILE_10:') && transcript.includes('FILE_13:'), 'canonical transcript keeps all original tool outputs');
+      console.log('PASS P1: post-compaction history stays compact through GatewayProvider -> Responses without re-ballooning');
+    } finally {
+      clearTimeout(timer);
+      await runner.shutdown();
+    }
+  } finally {
+    await fs.rm(base, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
   }
 }

@@ -147,8 +147,12 @@ export function resolveInputSizing(input, { policy, calibration = null, model = 
   const length = Array.isArray(input) ? input.length : 0;
   const modelMatches = model == null || calibration?.model == null || calibration.model === model;
   const providerMatches = provider == null || calibration?.provider == null || calibration.provider === provider;
-  const withinCapacity = !(Number.isFinite(policy?.capacityTokens) && policy.capacityTokens > 0)
-    || calibration?.inputTokens <= policy.capacityTokens;
+  const confirmedLimit = policy?.source === 'conservative_fallback'
+    ? (Number.isFinite(policy?.confirmedLimitTokens) && policy.confirmedLimitTokens > 0 ? policy.confirmedLimitTokens : null)
+    : (Number.isFinite(policy?.confirmedLimitTokens) && policy.confirmedLimitTokens > 0
+      ? policy.confirmedLimitTokens
+      : (Number.isFinite(policy?.capacityTokens) && policy.capacityTokens > 0 ? policy.capacityTokens : null));
+  const withinConfirmedLimit = confirmedLimit === null || calibration?.inputTokens <= confirmedLimit;
   const valid = Boolean(
     calibration
     && typeof calibration === 'object'
@@ -159,7 +163,7 @@ export function resolveInputSizing(input, { policy, calibration = null, model = 
     && calibration.ledgerLength <= length
     && modelMatches
     && providerMatches
-    && withinCapacity
+    && withinConfirmedLimit
   );
   if (!valid) {
     return {
@@ -222,20 +226,21 @@ export function prepareModelInput(history, { policy, task, percent = DEFAULT_COM
       tokenScale: sizing.scale,
     });
     if (reduced.compacted) {
-      input = reduced.history;
-      steps.push({ kind: 'checkpoint', stats: reduced.stats, retention: retentionReport(input, checkpoint.facts, { omittedInstructions: checkpoint.omittedInstructions }) });
+      const afterCheckpointTokens = estimateTokens(reduced.history);
+      if (afterCheckpointTokens > policy.maxHistoryTokens && afterTrimEstimated <= policy.maxHistoryTokens) {
+        steps.push({ kind: 'skipped', stats: { ...reduced.stats, afterTokens: afterTrimEstimated, reason: 'checkpoint_exceeds_budget' } });
+      } else {
+        input = reduced.history;
+        steps.push({ kind: 'checkpoint', stats: reduced.stats, retention: retentionReport(input, checkpoint.facts, { omittedInstructions: checkpoint.omittedInstructions }) });
+      }
     } else steps.push({ kind: 'skipped', stats: reduced.stats });
   }
   const finalEstimatedTokens = estimateTokens(input);
-  const checkpointed = steps.some((step) => step.kind === 'checkpoint');
-  const finalEffectiveTokens = checkpointed
-    ? estimateTokens(input[0]) + Math.ceil(estimateTokens(input.slice(1)) * sizing.scale)
-    : Math.ceil(finalEstimatedTokens * sizing.scale);
   return {
     input,
     steps,
     trigger,
-    sizing: { ...sizing, finalEstimatedTokens, finalEffectiveTokens },
+    sizing: { ...sizing, finalEstimatedTokens },
     overLimit: policy.source !== 'conservative_fallback' && finalEstimatedTokens > policy.maxHistoryTokens,
   };
 }

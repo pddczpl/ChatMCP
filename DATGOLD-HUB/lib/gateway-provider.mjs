@@ -315,6 +315,10 @@ export class GatewayProvider {
     const facts = this.#facts();
     return { provider: `gateway:${this.protocol}`, model: this.model, metadataContextTokens: facts?.capacity ?? null, maxOutputTokens: facts?.outputCap ?? null, pricing: facts?.pricing ?? null };
   }
+  modelInputLimit() {
+    const facts = this.#facts();
+    return facts?.maxInput ?? facts?.contextWindow ?? facts?.modelCapacity ?? null;
+  }
   // Fork a task-local provider without changing the global AI settings,
   // writing a new credential file or routing its key through another origin.
   forkForTask(profile) {
@@ -665,7 +669,7 @@ export class GatewayProvider {
     // A 200 response may still contain an unfinished Gemini candidate.
     // Regeneration only retries the MODEL request; no MCP call has been made.
     const MAX_TEXT_REPAIRS = 2;
-    let textRepairCount = 0, repairHint = '', normalizedTextReply, reportedCompaction = false;
+    let textRepairCount = 0, repairHint = '', normalizedTextReply, reportedCompaction = false, payloadCompacted = false;
     while (true) {
       signal?.throwIfAborted();
       await takeBack(); // text of an attempt that is being replaced, when a branch below did not take it back before
@@ -681,9 +685,12 @@ export class GatewayProvider {
         // geminiTextEnvelope applies the byte budget AFTER appending any
         // model-only repair hint, so repair attempts cannot grow to HTTP 413.
         const wireBytes=Buffer.byteLength(JSON.stringify(requestBody),'utf8');
-        if (activeDialect === 'text-protocol' && sourceContextBytes > wireBytes && !reportedCompaction) {
-          reportedCompaction = true;
-          await onStatus(`Đã rút gọn ngữ cảnh gửi Gemini: ${Math.round(sourceContextBytes/1024)} KiB lịch sử cục bộ → ${Math.round(wireBytes/1024)} KiB request. Kết quả MCP đầy đủ vẫn ở nhật ký trên máy; agent phải đọc lại đoạn cần thiết thay vì suy đoán.`, 'context_compaction');
+        if (activeDialect === 'text-protocol' && sourceContextBytes > wireBytes) {
+          payloadCompacted = true;
+          if (!reportedCompaction) {
+            reportedCompaction = true;
+            await onStatus(`Đã rút gọn ngữ cảnh gửi Gemini: ${Math.round(sourceContextBytes/1024)} KiB lịch sử cục bộ → ${Math.round(wireBytes/1024)} KiB request. Kết quả MCP đầy đủ vẫn ở nhật ký trên máy; agent phải đọc lại đoạn cần thiết thay vì suy đoán.`, 'context_compaction');
+          }
         }
         if (activeDialect === 'text-protocol' && wireBytes > textRequestBudget)
           throw bad('gateway_context_budget','Gemini request vượt ngân sách byte cục bộ; không gửi.',413);
@@ -738,11 +745,13 @@ export class GatewayProvider {
           // only the MODEL payload; preceding MCP calls are already journaled
           // and never replayed by this compatibility loop.
           if (activeDialect !== 'text-protocol') {
+            payloadCompacted = true;
             dialectIndex = dialects.indexOf('text-protocol');
             await onStatus('Gateway trả HTTP 413 (request quá lớn); chuyển sang JSON text protocol có giới hạn kích thước. Không gọi lại MCP.','context_compaction');
             continue;
           }
           if (textRequestBudget > 32 * 1024) {
+            payloadCompacted = true;
             textRequestBudget = textRequestBudget > 64 * 1024 ? 64 * 1024 : 32 * 1024;
             await onStatus(`Gateway trả HTTP 413; giảm request model còn tối đa ${Math.round(textRequestBudget/1024)} KiB và thử lại. Lịch sử MCP đầy đủ vẫn được lưu trên máy; không gọi lại MCP.`, 'context_compaction');
             continue;
@@ -837,6 +846,7 @@ export class GatewayProvider {
       throw bad(code, `Gateway HTTP ${response.status}${detail ? ': ' + detail : '.'} ${hint}`, response.status || 502);
     }
     const normalized = dialects[dialectIndex] === 'text-protocol' ? normalizedTextReply : normalizeGemini(data);
+    if (payloadCompacted) normalized.payloadCompacted = true;
     // The provider refused the thinking setting and accepted the same request without it: later requests for this model do not send it.
     if (thinkingDropped && thinking.key && this.model === model) this.#reasoningRefused = thinking.key;
     this.geminiDialect = dialects[dialectIndex]; this.dialectConfirmed = true;

@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { AgentRunner, ROUTER_TOOLS } from '../lib/agent.mjs';
 import { GatewayProvider } from '../lib/gateway-provider.mjs';
 import { geminiTextEnvelope, selectGeminiTextTools } from '../lib/gemini-compat.mjs';
+import { respondStandard } from '../lib/standard-adapter.mjs';
 
 const results=[];
 const fakeDoc=(tag,n=48000)=> `${tag}\n` + ('RUBRIC | Training backbone, test-once-per-seed, keep log.\n'.repeat(Math.ceil(n/55)));
@@ -163,3 +164,180 @@ try{
   results.push(`e2e: 7 MCP reads, 8 successful model turns, ${http413Count} simulated HTTP 413 retries, local full-result journal retained`);
 }finally{await fs.rm(tmp,{recursive:true,force:true,maxRetries:10,retryDelay:60});}
 for(const x of results)console.log('PASS',x);
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// P2: Adapter-side compaction & 413 retry calibration binding:
+//   1. Gemini 413 fallback compacts payload into text-protocol envelope -> sets payloadCompacted=true, drops calibration so turn 2 does not re-trigger compaction.
+//   2. standard-adapter.mjs compaction (direct + via AgentRunner openai-chat 400/413 context retry) -> reports sentInput & payloadCompacted=true,
+//      and AgentRunner binds both carried view and calibration to sentInput rather than uncompacted modelInput or persisting sentInput to transcript.
+// ---------------------------------------------------------------------------------------------------------------------------------
+{
+  const tmp2 = await fs.mkdtemp(path.join(os.tmpdir(), 'chatmcp-adapter-cal-'));
+  try {
+    // 1. Gemini 413 retry: turn 1 returns 413 on native payload, succeeds on text-protocol with high promptTokenCount (38,000 on 40k window).
+    const gemWorkspace = path.join(tmp2, 'gem-ws');
+    await fs.mkdir(gemWorkspace, { recursive: true });
+    let gemCall = 0;
+    const gemProvider = new GatewayProvider({
+      directory: path.join(tmp2, 'gem-gw'),
+      bundleRoot: tmp2,
+      manager: { secrets: [] },
+      env: {},
+      fetchImpl: async (_url, opts) => {
+        const body = JSON.parse(opts.body);
+        if (body.systemInstruction !== undefined) {
+          return { status: 413, ok: false, async text() { return JSON.stringify({ error: { message: 'Request payload too large' } }); } };
+        }
+        gemCall += 1;
+        const action = gemCall === 1
+          ? { chatmcp_action: 'tool', name: 'mcp_call', arguments: { name: 'local.read_file', arguments_json: JSON.stringify({ path: 'a.txt' }) } }
+          : { chatmcp_action: 'final', text: 'Gemini done.' };
+        return {
+          status: 200,
+          ok: true,
+          async text() {
+            return JSON.stringify({
+              candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(action) }] } }],
+              usageMetadata: { promptTokenCount: 38000, candidatesTokenCount: 20 },
+            });
+          },
+        };
+      },
+    });
+    await gemProvider.load();
+    await gemProvider.configure({
+      apiBaseUrl: 'https://gem-cal.invalid',
+      protocol: 'gemini',
+      model: 'test-gemini',
+      authMode: 'google-key',
+      apiKey: 'AIzaTestKeyForCalibration123456',
+      contextWindowTokens: 40000,
+    });
+    let gemLocked = false;
+    const gemManager = {
+      secrets: [],
+      state() { return { workspace: { path: gemWorkspace }, generation: 1, instanceId: 'gem-cal' }; },
+      acquireTask() { if (gemLocked) return false; gemLocked = true; return true; },
+      releaseTask() { gemLocked = false; },
+      async createAgentSession() {
+        return {
+          catalog: { tools: [{ name: 'local.read_file', originalName: 'read_file', server: 'local', inputSchema: { type: 'object', properties: { path: { type: 'string' } } } }], prompts: [], resources: [], resourceTemplates: [], servers: {} },
+          async callTool() { return { content: [{ type: 'text', text: 'small file content' }] }; },
+          async close() {},
+        };
+      },
+    };
+    const gemRunner = new AgentRunner({ manager: gemManager, provider: gemProvider, taskDirectory: path.join(tmp2, 'gem-tasks') });
+    await gemRunner.load();
+    const gemStarted = await gemRunner.start({ prompt: 'Read a.txt and answer.' });
+    const gemDone = await Promise.race([gemRunner.context.done.promise, new Promise((_, rej) => setTimeout(() => rej(new Error('gemini cal timeout')), 15000))]);
+    assert.equal(gemDone.status, 'completed', gemDone.error);
+    assert.equal(gemCall, 2);
+    const gemCompactEvents = gemDone.events.filter((e) => e.type === 'context_compaction_skipped' || (e.type === 'context_compaction' && /Auto compact|rút gọn bản sao/.test(e.message)));
+    assert.equal(gemCompactEvents.length, 0, 'Gemini 413 fallback drops calibration instead of binding 38,000 to uncompacted modelInput');
+    await gemRunner.shutdown();
+
+    // 2. Direct respondStandard unit check for sentInput and payloadCompacted
+    const bigStdHistory = [
+      { role: 'user', content: [{ type: 'input_text', text: 'Inspect files' }] },
+      ...Array.from({ length: 10 }, (_, i) => [
+        { type: 'function_call', call_id: `sc-${i}`, name: 'read_file', arguments: '{}' },
+        { type: 'function_call_output', call_id: `sc-${i}`, output: `doc ${i}: ` + 'x'.repeat(2500) },
+      ]).flat(),
+    ];
+    let stdAttempts = 0;
+    const stdRes = await respondStandard({
+      protocol: 'openai-chat',
+      model: 'gpt-test',
+      endpoint: 'https://chat-cal.invalid/v1/chat/completions',
+      headers: {},
+      fetch: async () => {
+        stdAttempts += 1;
+        if (stdAttempts === 1) {
+          return { ok: false, status: 400, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ error: { message: 'This model maximum context length is 8192 tokens.', code: 'context_length_exceeded' } }) };
+        }
+        return { ok: true, status: 200, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ choices: [{ finish_reason: 'stop', message: { role: 'assistant', content: 'Compacted ok.' } }], usage: { prompt_tokens: 3200, completion_tokens: 10 } }) };
+      },
+      sleep: async () => {},
+      redact: (t) => t,
+    }, { input: bigStdHistory, instructions: 'Be concise.', tools: [] });
+    assert.equal(stdAttempts, 2);
+    assert.equal(stdRes.payloadCompacted, true, 'respondStandard reports payloadCompacted=true when compactHistory modified payload');
+    assert.ok(Array.isArray(stdRes.sentInput) && stdRes.sentInput.length === bigStdHistory.length);
+    assert.ok(JSON.stringify(stdRes.sentInput).includes('Kết quả công cụ cũ'), 'sentInput carries the compacted stubs');
+
+    // 3. AgentRunner -> GatewayProvider (openai-chat) context error compaction binds carried view + calibration to sentInput
+    const chatWs = path.join(tmp2, 'chat-ws');
+    await fs.mkdir(chatWs, { recursive: true });
+    const chatBodies = [];
+    let chatTurn = 0;
+    let rejectedOnce = false;
+    const chatProvider = new GatewayProvider({
+      directory: path.join(tmp2, 'chat-gw'),
+      bundleRoot: tmp2,
+      manager: { secrets: [] },
+      env: {},
+      sleep: async () => {},
+      fetchImpl: async (_url, opts) => {
+        const body = JSON.parse(opts.body);
+        const bytes = Buffer.byteLength(opts.body, 'utf8');
+        chatBodies.push({ bytes, messages: body.messages.length, hasStub: opts.body.includes('Kết quả công cụ cũ') });
+        if (!rejectedOnce && bytes > 22000) {
+          rejectedOnce = true;
+          return { ok: false, status: 400, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ error: { message: 'maximum context length exceeded', code: 'context_length_exceeded' } }) };
+        }
+        chatTurn += 1;
+        const msg = chatTurn <= 5
+          ? { role: 'assistant', content: null, tool_calls: [{ id: `chat_c_${chatTurn}`, type: 'function', function: { name: 'read_file', arguments: JSON.stringify({ path: `f${chatTurn}.txt` }) } }] }
+          : { role: 'assistant', content: 'Chat finished cleanly.' };
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => 'application/json' },
+          text: async () => JSON.stringify({ choices: [{ finish_reason: chatTurn <= 5 ? 'tool_calls' : 'stop', message: msg }], usage: { prompt_tokens: chatTurn === 5 ? 25000 : 2000, completion_tokens: 10 } }),
+        };
+      },
+    });
+    await chatProvider.load();
+    await chatProvider.configure({
+      apiBaseUrl: 'https://chat-cal.invalid/v1',
+      protocol: 'openai-chat',
+      model: 'gpt-chat-test',
+      apiKey: 'sk-chat-cal-0123456789',
+      contextWindowTokens: 40000,
+    });
+    let chatLocked = false;
+    let chatToolIdx = 0;
+    const chatManager = {
+      secrets: [],
+      state() { return { workspace: { path: chatWs }, generation: 1, instanceId: 'chat-cal' }; },
+      acquireTask() { if (chatLocked) return false; chatLocked = true; return true; },
+      releaseTask() { chatLocked = false; },
+      async createAgentSession() {
+        return {
+          catalog: { tools: [{ name: 'local.read_file', originalName: 'read_file', server: 'local', inputSchema: { type: 'object', properties: { path: { type: 'string' } } } }], prompts: [], resources: [], resourceTemplates: [], servers: {} },
+          async callTool() {
+            chatToolIdx += 1;
+            return { content: [{ type: 'text', text: `CHAT_TOOL_${chatToolIdx}: ` + 'm'.repeat(4200) }] };
+          },
+          async close() {},
+        };
+      },
+    };
+    const chatTaskDir = path.join(tmp2, 'chat-tasks');
+    const chatRunner = new AgentRunner({ manager: chatManager, provider: chatProvider, taskDirectory: chatTaskDir });
+    await chatRunner.load();
+    const chatStarted = await chatRunner.start({ prompt: 'Read four files via chat completions.' });
+    const chatDone = await Promise.race([chatRunner.context.done.promise, new Promise((_, rej) => setTimeout(() => rej(new Error('chat cal timeout')), 15000))]);
+    assert.equal(chatDone.status, 'completed', chatDone.error);
+    assert.equal(rejectedOnce, true, '400 context error triggered standard-adapter compaction');
+    assert.ok(chatBodies.at(-1).hasStub, 'turn after standard-adapter compaction preserves compacted sentInput view instead of resending raw 18 KiB outputs');
+    const chatTranscript = await fs.readFile(path.join(chatTaskDir, chatStarted.id, 'transcript.jsonl'), 'utf8');
+    assert.ok(!chatTranscript.includes('"sentInput"') && !chatTranscript.includes('"payloadCompacted"'), 'adapter compaction metadata is stripped before transcript persistence');
+    assert.ok(chatTranscript.includes('CHAT_TOOL_1:'), 'original full tool result stays in transcript');
+    await chatRunner.shutdown();
+    console.log('PASS P2 adapter compaction calibration: Gemini 413 drops stale calibration; standard-adapter aligns sentInput view & calibration');
+  } finally {
+    await fs.rm(tmp2, { recursive: true, force: true, maxRetries: 10, retryDelay: 60 });
+  }
+}
